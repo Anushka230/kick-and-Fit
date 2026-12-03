@@ -216,8 +216,8 @@ public class Operations {
             m.put("returned_amount", k.get("returns_pretax"));
             m.put("returned_amount_with_tax", k.get("returns_with_tax"));
             m.put("refunds_paid", k.get("payments_refunded"));
-            double sales = ((Number) k.get("sales_pretax")).doubleValue();
-            m.put("return_rate_pct", sales == 0 ? null : Analytics.round(100 * ((Number) k.get("returns_pretax")).doubleValue() / sales));
+            var sales = Money.of(k.get("sales_pretax"));
+            m.put("return_rate_pct", sales.signum() == 0 ? null : Money.pct(Money.of(k.get("returns_pretax")), sales));
             m.put("trend", a.rows("""
                 select date_trunc('month', i.sale_date)::date period, count(*) returns, coalesce(-sum(sub_total),0) amount
                 from invoice i where i.status='C' and i.kind='RETURN' and""" + Analytics.INV_RANGE + " group by 1 order by 1", ps));

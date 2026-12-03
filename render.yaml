@@ -24,6 +24,8 @@ services:
         value: owner
       - key: OWNER_PASSWORD    # >= 10 chars; used only to create the owner account on first start
         sync: false
+      - key: OWNER_PASSWORD_RESET   # set to "true" for ONE deploy to replace the owner password with OWNER_PASSWORD, then set back to "false"
+        value: "false"
       - key: CORS_ALLOWED_ORIGINS   # the frontend URL, e.g. https://kicksfits-dashboard.onrender.com
         sync: false
       - key: CONNECTOR_KEY     # optional: only for the POS connector

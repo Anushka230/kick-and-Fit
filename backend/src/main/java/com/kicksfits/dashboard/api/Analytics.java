@@ -98,17 +98,17 @@ public class Analytics {
 
         var out = new LinkedHashMap<String, Object>(inv);
         out.putAll(ln);
-        double salesPre = ((Number) inv.get("sales_pretax")).doubleValue();
-        double disc = ((Number) ln.get("discounts")).doubleValue();
-        double retPre = ((Number) inv.get("returns_pretax")).doubleValue();
-        long orders = ((Number) inv.get("orders")).longValue();
-        out.put("gross_sales", round(salesPre + disc));
-        out.put("net_sales", round(salesPre - retPre));
-        out.put("net_tax", round(((Number) inv.get("sales_tax")).doubleValue() - ((Number) inv.get("returns_tax")).doubleValue()));
-        out.put("avg_order_value", orders == 0 ? 0 : round(salesPre / orders));
+        var salesPre = Money.of(inv.get("sales_pretax"));
+        var disc = Money.of(ln.get("discounts"));
+        var retPre = Money.of(inv.get("returns_pretax"));
+        var orders = Money.of(inv.get("orders"));
+        out.put("gross_sales", Money.r2(salesPre.add(disc)));
+        out.put("net_sales", Money.r2(salesPre.subtract(retPre)));
+        out.put("net_tax", Money.r2(Money.of(inv.get("sales_tax")).subtract(Money.of(inv.get("returns_tax")))));
+        out.put("avg_order_value", Money.div(salesPre, orders));
         out.put("payments_received", pay.get("received"));
         out.put("payments_refunded", pay.get("refunded"));
-        out.put("payments_net", round(((Number) pay.get("received")).doubleValue() - ((Number) pay.get("refunded")).doubleValue()));
+        out.put("payments_net", Money.r2(Money.of(pay.get("received")).subtract(Money.of(pay.get("refunded")))));
         out.put("open_invoices", open.get("n"));
         out.put("open_invoices_amount", open.get("amount"));
         out.put("inventory_value", null);
@@ -116,7 +116,6 @@ public class Analytics {
         return out;
     }
 
-    static double round(double v) { return Math.round(v * 100.0) / 100.0; }
 
     public Map<String, Object> kpisWithPrevious(Range r) {
         var cur = kpis(r);
