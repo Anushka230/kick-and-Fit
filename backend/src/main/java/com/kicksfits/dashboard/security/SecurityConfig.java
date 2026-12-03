@@ -49,8 +49,20 @@ public class SecurityConfig {
     }
 
     @Bean
-    JwtDecoder jwtDecoder() {
-        return NimbusJwtDecoder.withSecretKey(key()).macAlgorithm(MacAlgorithm.HS256).build();
+    JwtDecoder jwtDecoder(org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        var decoder = NimbusJwtDecoder.withSecretKey(key()).macAlgorithm(MacAlgorithm.HS256).build();
+        // A token issued before the owner's last password change is no longer accepted (2 s tolerance for clock rounding).
+        org.springframework.security.oauth2.core.OAuth2TokenValidator<org.springframework.security.oauth2.jwt.Jwt> afterPasswordChange = jwt -> {
+            var changed = jdbc.queryForList("select password_changed_at from app_user where lower(username) = lower(?)", java.sql.Timestamp.class, jwt.getSubject());
+            if (changed.isEmpty()) return org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.failure(new org.springframework.security.oauth2.core.OAuth2Error("invalid_token", "Unknown user.", null));
+            var iat = jwt.getIssuedAt();
+            if (iat == null || iat.plusSeconds(2).isBefore(changed.get(0).toInstant()))
+                return org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.failure(new org.springframework.security.oauth2.core.OAuth2Error("invalid_token", "Password changed.", null));
+            return org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.success();
+        };
+        decoder.setJwtValidator(new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(
+                org.springframework.security.oauth2.jwt.JwtValidators.createDefault(), afterPasswordChange));
+        return decoder;
     }
 
     @Bean

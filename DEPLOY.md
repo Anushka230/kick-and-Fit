@@ -26,7 +26,11 @@ New > Blueprint > pick the repo (reads `render.yaml`). Fill the prompted variabl
 ## 5. First use
 Open the frontend URL, sign in as `owner` with `OWNER_PASSWORD`, then Data page > upload
 `Kicks and Fits Sales data.xlsx` (about 2.7 MB, limit 40 MB). Duplicate uploads are detected.
-The owner account is created only on first start; changing `OWNER_PASSWORD` later has no effect.
+The owner account is created only on first start. After that, change the password in the app (sidebar > Change password).
+
+**Forgot the password / sign-in rejected?** In Render > kicksfits-api > Environment set `OWNER_PASSWORD` to a new value (10+ characters) and
+`OWNER_PASSWORD_RESET` to `true`, save and let it redeploy. The log shows "Owner password ... was reset". Then set `OWNER_PASSWORD_RESET` back to `false`
+(otherwise the password is reset on every start). Login locks are cleared by the reset.
 
 ## How the pieces connect
 Browser -> static site `/api/*` -> Render rewrite -> backend `https://kicksfits-api.onrender.com/api/*`.
@@ -44,4 +48,4 @@ Health check: `/actuator/health`. Local Docker test: `docker build -t kf-api bac
 - Free static site has bandwidth limits (100 GB/month) and no custom proxy auth.
 - Windows POS connector cannot run on Render; it must run on the store PC and call the backend with `CONNECTOR_KEY`.
 - Free services have no backups: export Neon data periodically.
-- The backend's in-memory login rate limit resets on every restart/sleep.
+- Login throttling is stored in the database (5 failures per IP+user or 20 per user in 15 minutes), so it survives restarts and sleep.

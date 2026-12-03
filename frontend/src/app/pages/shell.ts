@@ -21,7 +21,7 @@ const NAV: { group: string; items: [string, string][] }[] = [
         <div class="grp">{{ g.group }}</div>
         @for (i of g.items; track i[0]) { <a class="nav" [routerLink]="'/' + i[0]" routerLinkActive="active">{{ i[1] }}</a> }
       }
-      <div class="foot">Signed in as owner<br><a href="#" (click)="$event.preventDefault(); auth.logout()" style="color:#fff">Sign out</a></div>
+      <div class="foot">Signed in as owner<br><a routerLink="/account" style="color:#fff">Change password</a> · <a href="#" (click)="$event.preventDefault(); auth.logout()" style="color:#fff">Sign out</a></div>
     </aside>
     <div class="main">
       <div class="topbar">

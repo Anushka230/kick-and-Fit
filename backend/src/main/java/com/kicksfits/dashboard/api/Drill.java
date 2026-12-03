@@ -67,14 +67,14 @@ public class Drill {
         return a.cached("drill-sum|" + s + "|" + g, () -> {
             var ps = params(s);
             var kpi = new LinkedHashMap<>(a.db.queryForMap("with s as (" + base(s, ps) + ") select " + AGG + " from s", ps));
-            double rev = ((Number) kpi.get("revenue")).doubleValue();
-            long orders = ((Number) kpi.get("orders")).longValue();
-            double cov = ((Number) kpi.get("profit_revenue")).doubleValue();
-            kpi.put("avg_order_value", orders == 0 ? 0 : Analytics.round(rev / orders));
-            kpi.put("profit_coverage_pct", rev == 0 ? 0 : Analytics.round(cov / rev * 100));
-            kpi.put("profit_margin_pct", cov == 0 ? null : Analytics.round(((Number) kpi.get("profit")).doubleValue() / cov * 100));
-            if (cov == 0) kpi.put("profit", null);
-            kpi.put("profit_note", cov == 0 ? "Not available: no sale line in this selection carries a historical cost."
+            var rev = Money.of(kpi.get("revenue"));
+            var orders = Money.of(kpi.get("orders"));
+            var cov = Money.of(kpi.get("profit_revenue"));
+            kpi.put("avg_order_value", Money.div(rev, orders));
+            kpi.put("profit_coverage_pct", Money.pct(cov, rev));
+            kpi.put("profit_margin_pct", cov.signum() == 0 ? null : Money.pct(Money.of(kpi.get("profit")), cov));
+            if (cov.signum() == 0) kpi.put("profit", null);
+            kpi.put("profit_note", cov.signum() == 0 ? "Not available: no sale line in this selection carries a historical cost."
                     : "Gross profit is calculated only from sale lines that have a historical cost (" + kpi.get("profit_coverage_pct") + "% of revenue here). Product cost is 0 in the item master.");
             var ps2 = params(s);
             var series = a.db.queryForList("with s as (" + base(s, ps2) + ") select to_char(date_trunc('" + g + "', sale_date), 'YYYY-MM-DD') bucket, " + AGG
@@ -126,16 +126,17 @@ public class Drill {
         if (q != null && !q.isBlank()) { having = " having max(" + label + ") ilike :q or " + key + "::text ilike :q "; ps.addValue("q", "%" + q.trim().replace("%", "") + "%"); }
         var rows = a.db.queryForList("with s as (" + base(s, ps) + ") select " + key + "::text as key, max(" + label + ") as label, " + AGG + ", max(started_at) last_sold from s group by " + key + having
                 + " order by " + col + " " + d + ", label limit 500", ps);
-        double totalRev = rows.stream().mapToDouble(r -> ((Number) r.get("revenue")).doubleValue()).sum();
+        var totalRev = rows.stream().map(r -> Money.of(r.get("revenue"))).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
         for (var r : rows) {
-            double rev = ((Number) r.get("revenue")).doubleValue();
-            double cov = ((Number) r.get("profit_revenue")).doubleValue();
-            r.put("share_pct", totalRev == 0 ? 0 : Analytics.round(rev / totalRev * 100));
-            r.put("profit_coverage_pct", rev == 0 ? 0 : Analytics.round(cov / rev * 100));
-            if (cov == 0) r.put("profit", null);
-            r.put("profit_margin_pct", cov == 0 ? null : Analytics.round(((Number) r.getOrDefault("profit", 0)).doubleValue() / cov * 100));
+            var rev = Money.of(r.get("revenue"));
+            var cov = Money.of(r.get("profit_revenue"));
+            var profit = Money.of(r.get("profit"));
+            r.put("share_pct", Money.pct(rev, totalRev));
+            r.put("profit_coverage_pct", Money.pct(cov, rev));
+            r.put("profit_margin_pct", cov.signum() == 0 ? null : Money.pct(profit, cov));
+            if (cov.signum() == 0) r.put("profit", null);
         }
-        return Map.of("level", level, "next", next, "rows", rows, "totalRevenue", Analytics.round(totalRev));
+        return Map.of("level", level, "next", next, "rows", rows, "totalRevenue", Money.r2(totalRev));
     }
 
     // ------------------------------------------------------------------ transactions

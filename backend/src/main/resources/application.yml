@@ -28,6 +28,8 @@ app:
   jwt-ttl-minutes: ${JWT_TTL_MINUTES:480}
   owner-username: ${OWNER_USERNAME:owner}
   owner-password: ${OWNER_PASSWORD:}
+  # Set to true for ONE start to replace the owner password with OWNER_PASSWORD, then remove it.
+  owner-password-reset: ${OWNER_PASSWORD_RESET:false}
   cors-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4700}
   timezone: ${STORE_TIMEZONE:America/Chicago}
   currency: ${STORE_CURRENCY:USD}

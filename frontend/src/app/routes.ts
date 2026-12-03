@@ -22,6 +22,7 @@ export const routes: Routes = [
       { path: 'returns', loadComponent: () => import('./pages/returns').then((m) => m.ReturnsPage) },
       { path: 'customers', loadComponent: () => import('./pages/customers').then((m) => m.CustomersPage) },
       { path: 'assistant', loadComponent: () => import('./pages/assistant').then((m) => m.AssistantPage) },
+      { path: 'account', loadComponent: () => import('./pages/account').then((m) => m.AccountPage) },
       { path: 'data', loadComponent: () => import('./pages/data').then((m) => m.DataPage) },
     ],
   },
