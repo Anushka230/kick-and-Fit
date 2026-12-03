@@ -10,9 +10,11 @@ import org.springframework.stereotype.Service;
 public class Operations {
 
     private final Analytics a;
+    private final CustomerService customers;
 
-    public Operations(Analytics a) {
+    public Operations(Analytics a, CustomerService customers) {
         this.a = a;
+        this.customers = customers;
     }
 
     public record Page(List<Map<String, Object>> rows, long total, int page, int size) {}
@@ -40,7 +42,7 @@ public class Operations {
             w.append(" and exists (select 1 from payment pp where pp.invoice_id = i.invoice_id and pp.pay_type = :pt) ");
             ps.addValue("pt", f.payType().toUpperCase());
         }
-        if (f.customer() != null) { w.append(" and i.customer_id = :cust "); ps.addValue("cust", f.customer()); }
+        if (f.customer() != null) { w.append(" and i.customer_ref = :cust "); ps.addValue("cust", f.customer()); }
         if (f.min() != null) { w.append(" and i.grand_total >= :min "); ps.addValue("min", f.min()); }
         if (f.max() != null) { w.append(" and i.grand_total <= :max "); ps.addValue("max", f.max()); }
         String sort = ORDER_SORT.getOrDefault(f.sort(), "i.started_at");
@@ -50,7 +52,7 @@ public class Operations {
         ps.addValue("lim", size).addValue("off", (long) page * size);
         var rows = a.rows("""
             with pg as (select i.* from invoice i %s order by %s %s, i.invoice_id desc limit :lim offset :off)
-            select pg.invoice_id, pg.started_at, pg.status, pg.kind, pg.terminal_id, pg.user_id, pg.customer_id,
+            select pg.invoice_id, pg.started_at, pg.status, pg.kind, pg.terminal_id, pg.user_id, pg.customer_id, pg.customer_ref, (select c.name from customer c where c.id = pg.customer_ref) customer_name,
                    pg.sub_total, pg.tax_amount, pg.grand_total,
                    (select coalesce(sum(quantity),0) from invoice_line l where l.invoice_id = pg.invoice_id) units,
                    (select coalesce(sum(discount_amt),0) from invoice_line l where l.invoice_id = pg.invoice_id) discount,
@@ -72,6 +74,7 @@ public class Operations {
         var pays = a.rows("select payment_id, pay_type, pay_amount, amt_change, net_amount, created_at, is_void from payment where invoice_id = :id order by created_at, payment_id", ps);
         var out = new LinkedHashMap<String, Object>();
         out.put("invoice", head.get(0));
+        out.put("customer", customers.forInvoice(id));
         out.put("lines", lines);
         out.put("payments", pays);
         out.put("sizeColourNote", "Size and colour are not recorded on POS invoice lines.");
@@ -232,28 +235,6 @@ public class Operations {
         });
     }
 
-    // ------------------------------------------------------------------ Customers
-    public Map<String, Object> customers(Range r) {
-        var ps = Analytics.p(r);
-        Long known = a.db.queryForObject("select count(distinct customer_id) from invoice where customer_id > 0", new MapSqlParameterSource(), Long.class);
-        Long totalInv = a.db.queryForObject("select count(*) from invoice", new MapSqlParameterSource(), Long.class);
-        var m = new LinkedHashMap<String, Object>();
-        if (known == null || known == 0) {
-            m.put("available", false);
-            m.put("reason", "Every one of the " + totalInv + " invoices has CustomerId 0 (walk-in). The workbook contains no customer names, phone numbers, emails or loyalty IDs.");
-            m.put("required", List.of("A customer or loyalty ID captured on each invoice at the till", "A customer master export (name, contact) if names are to be shown"));
-            return m;
-        }
-        m.put("available", true);
-        m.put("unique_customers", known);
-        m.put("top", a.rows("""
-            select customer_id, count(*) orders, sum(sub_total) spend, max(started_at) last_order from invoice i
-            where i.status='C' and i.kind='SALE' and customer_id > 0 and""" + Analytics.INV_RANGE + " group by 1 order by spend desc limit 20", ps));
-        m.put("repeat_customers", a.db.queryForObject("""
-            select count(*) from (select customer_id from invoice i where i.status='C' and i.kind='SALE' and customer_id > 0 and""" + Analytics.INV_RANGE + " group by 1 having count(*) > 1) s", ps, Long.class));
-        return m;
-    }
-
     // ------------------------------------------------------------------ Variants (size & colour)
     @SuppressWarnings("unchecked")
     public Map<String, Object> variants(Range r) {
@@ -286,7 +267,7 @@ public class Operations {
                        (select count(*) from product where cost > 0) costed_products,
                        (select count(*) from invoice_line) lines,
                        (select count(*) from invoice_line where cost_per_item > 0) costed_lines,
-                       (select count(*) from invoice where customer_id > 0) identified_invoices,
+                       (select count(*) from invoice where customer_id > 0 or customer_ref is not null) identified_invoices,
                        (select count(*) from product where reorder_level > 0) reorder_levels,
                        (select count(*) from product where in_stock_qty < 0) negative_stock""", ps);
             long lines = ((Number) c.get("lines")).longValue();
@@ -300,7 +281,7 @@ public class Operations {
             m.put("margin", cap(lines > 0 && costedLines * 100 / lines >= 95, "Cost is 0 on " + (lines - costedLines) + " of " + lines + " sale lines and on nearly all products.",
                     List.of("Historical unit cost on each invoice line (CostPerItem) or a cost price history per product")));
             m.put("inventoryValue", cap(false, "Needs reliable cost and stock: cost is missing and stock is negative for " + c.get("negative_stock") + " products.", List.of("Cost price per product", "Stock quantities maintained by purchase receiving")));
-            m.put("customers", cap(((Number) c.get("identified_invoices")).longValue() > 0, "Every invoice has CustomerId 0 (walk-in).", List.of("Customer/loyalty ID captured on invoices", "Customer master export")));
+            m.put("customers", cap(((Number) c.get("identified_invoices")).longValue() > 0, "No sale is linked to a customer yet (the POS exports every invoice as walk-in).", List.of("Add customers and attach them to sales on the Customers and Orders pages", "Or capture a customer/loyalty ID in the POS")));
             m.put("returnReasons", cap(false, "No return-reason field exists in the workbook.", List.of("A return reason code per returned line")));
             m.put("reorderAlerts", cap(((Number) c.get("reorder_levels")).longValue() > 0, "ReorderLevel is 0 on every product.", List.of("Reorder levels per product in the POS")));
             return m;

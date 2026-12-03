@@ -18,7 +18,7 @@ import { Pager, State } from '../ui/ui';
     <input class="field" type="number" placeholder="Max $" style="width:90px" [(ngModel)]="max" (change)="apply()" aria-label="Maximum total">
     <button class="btn" (click)="apply()">Search</button>
   </div>
-  <div class="note">Customer search is not available: every POS invoice is a walk-in (CustomerId 0). Tax is shown as grand total minus sub-total.</div>
+  <div class="note">The POS records every sale as a walk-in. Attach a customer from an invoice to build loyalty tags (see Customers). Tax is shown as grand total minus sub-total.</div>
   <div class="card">
     <kf-state [loading]="loading() && !page()" [error]="error()" [empty]="page()?.rows?.length === 0" emptyText="No invoices match these filters.">
     @if (page(); as p) {
@@ -26,14 +26,14 @@ import { Pager, State } from '../ui/ui';
         <thead><tr>
           <th class="sortable" (click)="sortBy('id')">Invoice</th><th class="sortable" (click)="sortBy('date')">Date</th><th>Type</th><th>Status</th>
           <th class="num">Items</th><th class="num sortable" (click)="sortBy('subtotal')">Amount</th><th class="num">Discount</th><th class="num">Tax</th>
-          <th class="num sortable" (click)="sortBy('total')">Total</th><th>Payment</th><th>Terminal</th></tr></thead>
+          <th class="num sortable" (click)="sortBy('total')">Total</th><th>Payment</th><th>Customer</th></tr></thead>
         <tbody>@for (r of p.rows; track r.invoice_id) {
           <tr class="click" (click)="open(r.invoice_id)" tabindex="0" (keyup.enter)="open(r.invoice_id)">
             <td>{{ r.invoice_id }}</td><td>{{ dt(r.started_at) }}</td>
             <td><span class="pill" [class.bad]="r.kind === 'RETURN'" [class.info]="r.kind === 'SALE'">{{ r.kind === 'RETURN' ? 'Return' : r.kind === 'SALE' ? 'Sale' : 'Zero' }}</span></td>
             <td><span class="pill" [class.good]="r.status.trim() === 'C'" [class.warn]="r.status.trim() === 'O'">{{ r.status.trim() === 'C' ? 'Closed' : 'Open' }}</span></td>
             <td class="num">{{ int(r.units) }}</td><td class="num">{{ money(r.sub_total) }}</td><td class="num">{{ money(r.discount) }}</td><td class="num">{{ money(r.tax_amount) }}</td>
-            <td class="num"><b>{{ money(r.grand_total) }}</b></td><td>{{ r.pay_methods || '—' }}</td><td>{{ r.terminal_id }}</td></tr>
+            <td class="num"><b>{{ money(r.grand_total) }}</b></td><td>{{ r.pay_methods || '—' }}</td><td>{{ r.customer_name || '—' }}</td></tr>
         }</tbody></table></div>
       <kf-pager [page]="p.page" [size]="p.size" [total]="p.total" (go)="goto($event)"/>
     }
@@ -47,11 +47,25 @@ import { Pager, State } from '../ui/ui';
         <span class="pill" [class.good]="o.invoice.status.trim() === 'C'" [class.warn]="o.invoice.status.trim() === 'O'">{{ o.invoice.status.trim() === 'C' ? 'Closed' : 'Open — unpaid' }}</span></p>
       <dl class="dl">
         <dt>Date</dt><dd>{{ dt(o.invoice.started_at) }}</dd><dt>Terminal / cashier</dt><dd>{{ o.invoice.terminal_id }} / {{ o.invoice.user_id }}</dd>
-        <dt>Customer</dt><dd>{{ o.invoice.customer_id > 0 ? o.invoice.customer_id : 'Walk-in (not recorded)' }}</dd>
         <dt>Sub-total</dt><dd>{{ money(o.invoice.sub_total) }}</dd><dt>Tax</dt><dd>{{ money(o.invoice.tax_amount) }}</dd><dt>Grand total</dt><dd><b>{{ money(o.invoice.grand_total) }}</b></dd>
         <dt>Tendered / change</dt><dd>{{ money(o.invoice.amt_tendered) }} / {{ money(o.invoice.amt_change) }}</dd>
       </dl>
-      <h2>Products</h2>
+      <h2>Customer</h2>
+      @if (o.customer; as c) {
+        <p><b>{{ c.name }}</b> · {{ c.phone }} <span class="pill" [class.good]="c.tag === 'LOYAL'" [class.info]="c.tag === 'REPEAT'">{{ c.tag }}</span>
+          <br><small class="muted">{{ c.orders }} order(s) · {{ money(c.spend) }} lifetime</small></p>
+        <button class="btn ghost sm" (click)="attach(null)">Detach customer</button>
+      } @else {
+        <p class="muted">Walk-in (no customer attached).</p>
+        <div class="toolbar"><input class="field" placeholder="Search name or phone…" [(ngModel)]="cq" (input)="find()" aria-label="Find customer"></div>
+        @for (c of matches(); track c.id) { <div><button class="btn ghost sm" (click)="attach(c.id)">Attach {{ c.name }} ({{ c.phone }}) · {{ c.tag }}</button></div> }
+        @if (cq.trim().length >= 3 && !matches().length) {
+          <div class="toolbar"><input class="field" placeholder="New customer name" [(ngModel)]="nn" aria-label="New customer name">
+          <input class="field" placeholder="Phone" [(ngModel)]="np" aria-label="New customer phone"><button class="btn sm" (click)="createAttach()">Add and attach</button></div>
+        }
+        @if (cerr()) { <p class="muted" style="color:var(--bad)">{{ cerr() }}</p> }
+      }
+      <h2 style="margin-top:16px">Products</h2>
       <div class="table-wrap"><table><thead><tr><th>Product</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Discount</th><th class="num">Line</th></tr></thead>
         <tbody>@for (l of o.lines; track l.line_number) { <tr><td>{{ l.product_name }}<br><small class="muted">{{ l.department || 'No department' }} · item {{ l.item_id }}</small></td>
           <td class="num">{{ l.quantity }}</td><td class="num">{{ money(l.unit_price) }}</td><td class="num">{{ money(l.discount) }}</td><td class="num">{{ money(l.line_amount) }}</td></tr> }
@@ -81,5 +95,17 @@ export class OrdersPage {
     this.api.get('/orders', { ...this.rs.params(), q: this.q, status: this.status, kind: this.kind, payType: this.payType, min: this.min, max: this.max, sort: this.sort, dir: this.dir, page: this.pageNo, size: 25 })
       .subscribe({ next: (p) => { this.page.set(p); this.loading.set(false); this.error.set(null); }, error: (e) => { this.error.set(errorText(e)); this.loading.set(false); } });
   }
-  open(id: number) { this.api.get('/orders/' + id).subscribe((o) => this.detail.set(o)); }
+  cq = ''; nn = ''; np = ''; matches = signal<any[]>([]); cerr = signal('');
+  open(id: number) { this.cq = ''; this.nn = ''; this.np = ''; this.matches.set([]); this.cerr.set(''); this.api.get('/orders/' + id).subscribe((o) => this.detail.set(o)); }
+  find() {
+    if (this.cq.trim().length < 3) { this.matches.set([]); return; }
+    this.api.get('/customers', { q: this.cq.trim(), size: 5 }).subscribe((r) => this.matches.set(r.rows));
+  }
+  attach(customerId: number | null) {
+    const id = this.detail().invoice.invoice_id;
+    this.api.post('/customers/attach', { invoiceId: id, customerId }).subscribe({ next: () => { this.open(id); this.load(); }, error: (e) => this.cerr.set(errorText(e)) });
+  }
+  createAttach() {
+    this.api.post('/customers', { name: this.nn, phone: this.np || this.cq }).subscribe({ next: (c: any) => this.attach(c.id), error: (e) => this.cerr.set(errorText(e)) });
+  }
 }
