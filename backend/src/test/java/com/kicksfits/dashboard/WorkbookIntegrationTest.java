@@ -187,7 +187,7 @@ class WorkbookIntegrationTest {
         assertThat(c.get("colour").get("available").asBoolean()).isFalse();
         assertThat(c.get("margin").get("available").asBoolean()).isFalse();
         assertThat(c.get("customers").get("available").asBoolean()).isFalse();
-        assertThat(api("/api/customers?range=all").get("available").asBoolean()).isFalse();
+        assertThat(api("/api/customers/summary").get("identified_sales").asInt()).isZero();   // POS exports every sale as walk-in; nothing is invented
         JsonNode inv = api("/api/inventory");
         assertThat(inv.get("inventory_value").isNull()).isTrue();
         assertThat(inv.get("low_stock_products").asInt()).isZero();

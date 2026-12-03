@@ -119,3 +119,10 @@ Frontend accessibility, bundle size, `EXPLAIN ANALYZE` on every `Operations` que
 - Money arithmetic in `Analytics`/`Drill`/`Operations` moved from `double` to `BigDecimal` (`Money` helper); drill-down reconciliation tests still pass.
 - GitHub Actions CI (backend build + tests against Postgres, frontend production build).
 **Not done from P0:** frontend test runner (needs Karma/Chrome or Jest decision), single shared revenue SQL view (Analytics vs Drill still differ by 0.38 over all history), Flyway upgrade (Neon runs PostgreSQL 18; Flyway warns it is untested above 17), production workbook import, Neon password rotation.
+
+**Customers and loyalty tags (added after P0; 32 backend tests pass):**
+- V4 migration: `customer` table and `invoice.customer_ref` (separate from the POS `customer_id`, so re-imports never overwrite links).
+- `/api/customers` (list, search, tag filter, sort, paging), `/summary`, `/{id}` with purchase history, create/update/delete, `POST /attach` (attach or detach a customer on an invoice).
+- Tags are computed from closed sales only: NEW (1 order), REPEAT (`LOYALTY_REPEAT_MIN_ORDERS`, default 2), LOYAL (`LOYALTY_LOYAL_MIN_ORDERS`, default 5, or `LOYALTY_LOYAL_MIN_SPEND` if above 0). Returns and unpaid invoices do not count.
+- UI: Customers page (KPIs, tag filter, add/edit/delete, history) and an attach-customer panel in the Orders drawer.
+- Tags appear only for sales the owner attaches to a customer, because the POS exports every sale as walk-in.

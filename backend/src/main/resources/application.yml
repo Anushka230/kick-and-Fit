@@ -41,3 +41,8 @@ storage:
   r2-access-key-id: ${R2_ACCESS_KEY_ID:}
   r2-secret-access-key: ${R2_SECRET_ACCESS_KEY:}
   r2-bucket: ${R2_BUCKET:}
+loyalty:
+  # Customer tags are computed from closed sale invoices attached to a customer: NEW (1 order), REPEAT, LOYAL.
+  repeat-min-orders: ${LOYALTY_REPEAT_MIN_ORDERS:2}
+  loyal-min-orders: ${LOYALTY_LOYAL_MIN_ORDERS:5}
+  loyal-min-spend: ${LOYALTY_LOYAL_MIN_SPEND:0}    # 0 = tag LOYAL by order count only

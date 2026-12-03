@@ -16,6 +16,8 @@ export class Api {
     return this.http.get('/api' + path, { params: p, responseType: 'blob' });
   }
   post<T = any>(path: string, body: any): Observable<T> { return this.http.post<T>('/api' + path, body); }
+  put<T = any>(path: string, body: any): Observable<T> { return this.http.put<T>('/api' + path, body); }
+  delete<T = any>(path: string): Observable<T> { return this.http.delete<T>('/api' + path); }
   upload<T = any>(path: string, file: File, force = false): Observable<T> {
     const f = new FormData();
     f.append('file', file);

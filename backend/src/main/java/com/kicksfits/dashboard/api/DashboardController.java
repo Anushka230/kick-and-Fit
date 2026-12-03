@@ -130,11 +130,6 @@ public class DashboardController {
         return ops.returns(range(range, from, to));
     }
 
-    @GetMapping("/customers")
-    public Map<String, Object> customers(@RequestParam(required = false) String range, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-                                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return ops.customers(range(range, from, to));
-    }
 
     @GetMapping("/sync/logs")
     public List<Map<String, Object>> syncLogs() {
