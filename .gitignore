@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+*.log
+node_modules/
+.angular/
+dist/
+target/
+# raw business data must never be committed
+data/*.xlsx
+data/*.csv
