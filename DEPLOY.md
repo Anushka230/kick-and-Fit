@@ -49,3 +49,8 @@ Health check: `/actuator/health`. Local Docker test: `docker build -t kf-api bac
 - Windows POS connector cannot run on Render; it must run on the store PC and call the backend with `CONNECTOR_KEY`.
 - Free services have no backups: export Neon data periodically.
 - Login throttling is stored in the database (5 failures per IP+user or 20 per user in 15 minutes), so it survives restarts and sleep.
+
+## Troubleshooting
+- **Flyway fails on Neon:** use the direct (non-pooled) host in `DB_URL`.
+- **CORS errors in the browser:** `CORS_ALLOWED_ORIGINS` must exactly match the frontend URL.
+- **Slow first request:** free-tier Render services sleep when idle; the first call wakes them.
