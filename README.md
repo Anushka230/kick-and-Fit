@@ -1,0 +1,10 @@
+# Kicks & Fits Merchant Dashboard
+
+Merchant dashboard with drill-down sales reports, customer loyalty tags and workbook imports.
+
+- `backend/` – SQL-based API (Flyway migrations, PostgreSQL)
+- `frontend/` – web dashboard
+- `docs/` – API and audit notes
+- `render.yaml` – free-tier Render blueprint
+
+See [DEPLOY.md](DEPLOY.md) for deployment and [docs/](docs/) for API details.
