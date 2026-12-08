@@ -8,3 +8,8 @@ Merchant dashboard with drill-down sales reports, customer loyalty tags and work
 - `render.yaml` – free-tier Render blueprint
 
 See [DEPLOY.md](DEPLOY.md) for deployment and [docs/](docs/) for API details.
+
+## Features
+- Drill-down sales reports by product, category and period
+- Customer loyalty tags: NEW, REPEAT, LOYAL
+- Excel workbook import with duplicate detection
