@@ -89,6 +89,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                 // The connector authenticates with its own API key (checked in the controller), not a user session.
                 .requestMatchers("/api/connector/**").permitAll()
+                // Catalogue images are addressed by a random UUID so plain <img> tags can load them (they cannot send a bearer token).
+                .requestMatchers(HttpMethod.GET, "/api/catalog/images/*").permitAll()
                 .requestMatchers("/api/**").hasRole("OWNER")
                 .anyRequest().denyAll())
             .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(conv)));

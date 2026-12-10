@@ -8,6 +8,7 @@ import { dt } from '../core/fmt';
 const NAV: { group: string; items: [string, string][] }[] = [
   { group: 'Business', items: [['overview', 'Overview'], ['sales', 'Sales analytics'], ['drilldown', 'Drill-down reports'], ['orders', 'Orders'], ['payments', 'Payments'], ['returns', 'Returns & refunds']] },
   { group: 'Catalogue', items: [['products', 'Products'], ['performance', 'Product performance'], ['inventory', 'Inventory'], ['variants', 'Size & colour']] },
+  { group: 'Product catalogue', items: [['catalogue', 'Catalogue'], ['catalogue/new', 'Add product'], ['catalogue/ai', 'AI product creation'], ['catalogue-setup', 'Brands, categories & suppliers']] },
   { group: 'People & tools', items: [['customers', 'Customers'], ['assistant', 'Ask the store'], ['data', 'Data & sync']] },
 ];
 
@@ -19,7 +20,7 @@ const NAV: { group: string; items: [string, string][] }[] = [
       <div class="brand">Kicks <b>&amp;</b> Fits<small>MERCHANT DASHBOARD</small></div>
       @for (g of nav; track g.group) {
         <div class="grp">{{ g.group }}</div>
-        @for (i of g.items; track i[0]) { <a class="nav" [routerLink]="'/' + i[0]" routerLinkActive="active">{{ i[1] }}</a> }
+        @for (i of g.items; track i[0]) { <a class="nav" [routerLink]="'/' + i[0]" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">{{ i[1] }}</a> }
       }
       <div class="foot">Signed in as owner<br><a routerLink="/account" style="color:#fff">Change password</a> · <a href="#" (click)="$event.preventDefault(); auth.logout()" style="color:#fff">Sign out</a></div>
     </aside>
