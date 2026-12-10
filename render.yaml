@@ -36,6 +36,8 @@ services:
         value: USD
       - key: ANTHROPIC_API_KEY  # optional: enables AI product creation from photos. Leave empty to disable.
         sync: false
+      - key: GEMINI_API_KEY     # optional free alternative to ANTHROPIC_API_KEY (Google AI Studio key)
+        sync: false
       - key: R2_ACCOUNT_ID     # optional: leave all R2_* empty to disable workbook archiving
         sync: false
       - key: R2_ACCESS_KEY_ID
