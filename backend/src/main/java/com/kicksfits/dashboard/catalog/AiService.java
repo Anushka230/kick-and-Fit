@@ -43,9 +43,12 @@ public class AiService {
     private final ObjectMapper json;
     private volatile Extractor extractor;
 
-    public AiService(NamedParameterJdbcTemplate db, ObjectMapper json, @Value("${app.anthropic-api-key:}") String apiKey, @Value("${app.anthropic-model:claude-sonnet-5-5}") String model) {
+    public AiService(NamedParameterJdbcTemplate db, ObjectMapper json, @Value("${app.anthropic-api-key:}") String apiKey, @Value("${app.anthropic-model:claude-sonnet-5-5}") String model,
+                     @Value("${app.gemini-api-key:}") String geminiKey, @Value("${app.gemini-model:gemini-2.5-flash}") String geminiModel) {
         this.db = db; this.json = json;
+        // Claude when its key is set, otherwise Google Gemini (has a free tier)
         if (apiKey != null && !apiKey.isBlank()) this.extractor = claude(apiKey.trim(), model);
+        else if (geminiKey != null && !geminiKey.isBlank()) this.extractor = gemini(geminiKey.trim(), geminiModel);
     }
 
     public boolean configured() { return extractor != null; }
@@ -75,9 +78,37 @@ public class AiService {
         };
     }
 
+    private Extractor gemini(String key, String model) {
+        var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        return (mime, img, brands, cats) -> {
+            ObjectNode body = json.createObjectNode();
+            var parts = body.putArray("contents").addObject().putArray("parts");
+            parts.addObject().putObject("inline_data").put("mime_type", mime).put("data", Base64.getEncoder().encodeToString(img));
+            String hint = "Existing brands: " + (brands.isEmpty() ? "(none)" : String.join(", ", brands.stream().limit(200).toList()))
+                    + ".\nExisting categories: " + (cats.isEmpty() ? "(none)" : String.join(", ", cats.stream().limit(200).toList()))
+                    + ".\nPrefer an existing name when it clearly matches what you see.";
+            parts.addObject().put("text", PROMPT + "\n\n" + hint);
+            body.putObject("generationConfig").put("responseMimeType", "application/json");
+            var req = HttpRequest.newBuilder(URI.create("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")).timeout(Duration.ofSeconds(60))
+                    .header("content-type", "application/json").header("x-goog-api-key", key)
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
+            var res = http.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() / 100 != 2) throw new IllegalStateException("AI service returned " + res.statusCode());
+            return parseGemini(json, res.body());
+        };
+    }
+
+    /** Pulls the JSON object out of a Gemini generateContent response. */
+    static JsonNode parseGemini(ObjectMapper json, String responseBody) throws Exception {
+        String text = json.readTree(responseBody).path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
+        int a = text.indexOf('{'), b = text.lastIndexOf('}');
+        if (a < 0 || b < a) throw new IllegalStateException("AI answer had no JSON");
+        return json.readTree(text.substring(a, b + 1));
+    }
+
     public Map<String, Object> suggest(String mime, byte[] image, String user) {
         var ex = extractor;
-        if (ex == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI is not configured on the server. Set ANTHROPIC_API_KEY and redeploy.");
+        if (ex == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI is not configured on the server. Set GEMINI_API_KEY (free) or ANTHROPIC_API_KEY and redeploy.");
         var brands = db.queryForList("select id, name from catalog_brand order by lower(name)", Map.of());
         var cats = db.queryForList("select id, name from catalog_category order by lower(name)", Map.of());
         JsonNode raw;

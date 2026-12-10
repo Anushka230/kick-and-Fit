@@ -135,7 +135,7 @@ public class CatalogController {
 
     @PostMapping("/ai/suggest-product")
     public Map<String, Object> suggest(HttpServletRequest req, Principal p) throws IOException {
-        if (!ai.configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI is not configured on the server. Set ANTHROPIC_API_KEY and redeploy.");
+        if (!ai.configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI is not configured on the server. Set GEMINI_API_KEY (free) or ANTHROPIC_API_KEY and redeploy.");
         byte[] b = readImage(req);
         return ai.suggest(CatalogService.sniff(b), b, p.getName());
     }

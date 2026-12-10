@@ -27,7 +27,7 @@ All routes are under `/api/catalog` and need the owner login (except image bytes
 | `GET /ai/status`, `POST /ai/suggest-product` | AI suggestions from one photo (nothing is saved) |
 
 ## AI product creation
-Set `ANTHROPIC_API_KEY` (and optionally `ANTHROPIC_MODEL`) on the backend. The model only suggests: sizes are returned only when printed in the photo, prices are never suggested,
+Set `ANTHROPIC_API_KEY` (optionally `ANTHROPIC_MODEL`) on the backend, or for a free option `GEMINI_API_KEY` from Google AI Studio (optionally `GEMINI_MODEL`, default `gemini-2.5-flash`). Claude is used when both are set. The model only suggests: sizes are returned only when printed in the photo, prices are never suggested,
 and low-confidence fields are flagged for review. The owner edits and saves; saved products start as `pending_review`.
 
 ## Not built yet

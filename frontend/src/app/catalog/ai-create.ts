@@ -19,7 +19,7 @@ type Key = 'name' | 'brandId' | 'categoryId' | 'productType' | 'gender' | 'color
   <div class="page-head"><div><h1>AI product creation</h1><p>Upload product photos. The AI suggests the details; you review and edit them before anything is saved.</p></div>
     <a class="btn ghost" routerLink="/catalogue">← Catalogue</a></div>
   @if (configured() === false) {
-    <div class="note warn">AI is not configured on the server. Set <b>ANTHROPIC_API_KEY</b> on the backend service and redeploy to use this page.</div>
+    <div class="note warn">AI is not configured on the server. Set <b>GEMINI_API_KEY</b> (free) or <b>ANTHROPIC_API_KEY</b> on the backend service and redeploy to use this page.</div>
   }
   @if (error()) { <div class="error-box" role="alert">{{ error() }}</div> }
   <div class="card">
