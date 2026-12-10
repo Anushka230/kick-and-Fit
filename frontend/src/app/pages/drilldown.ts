@@ -3,7 +3,9 @@ import { FormsModule } from '@angular/forms';
 import { Api, errorText } from '../core/api';
 import { RangeService } from '../core/range';
 import { dt, int, money, money0, pct } from '../core/fmt';
-import { Kpi, LineChart, Pager, State, Unavailable } from '../ui/ui';
+import { Kpi, LineChart, State, Unavailable } from '../ui/ui';
+import { Drawer } from '../ui/kit';
+import { Col, DataTable, TableQuery } from '../ui/table';
 
 type Level = 'department' | 'category' | 'product' | 'transaction';
 interface Crumb { level: 'department' | 'category' | 'product'; key: string; label: string }
@@ -12,7 +14,7 @@ const NAMES: Record<string, string> = { department: 'Departments', category: 'Ca
 
 /** Overall > Department > Category > Product/SKU > Transaction line. Every figure comes from /api/drill (SQL aggregation). */
 @Component({
-  standalone: true, imports: [FormsModule, Kpi, LineChart, State, Pager, Unavailable],
+  standalone: true, imports: [FormsModule, Kpi, LineChart, State, Unavailable, DataTable, Drawer],
   template: `
   <div class="page-head"><div><h1>Drill-down reports</h1><p>{{ rs.label() }} · start from the whole business and click down to the individual transactions behind any figure.</p></div>
     <div class="seg" role="tablist" aria-label="Report">
@@ -55,18 +57,13 @@ const NAMES: Record<string, string> = { department: 'Departments', category: 'Ca
       <div class="seg" role="group" aria-label="Group by">
         @for (l of levels; track l) { <button [class.on]="level() === l" (click)="setLevel(l)">{{ names[l] }}</button> }
       </div>
-      <input class="field" placeholder="Search…" [(ngModel)]="q" (keyup.enter)="reload()" aria-label="Search">
-      @if (level() === 'transaction') {
-        <select class="field" [(ngModel)]="kind" (change)="reload()" aria-label="Type"><option value="">Sales &amp; returns</option><option value="SALE">Sales only</option><option value="RETURN">Returns only</option></select>
-      }
-      <button class="btn" (click)="reload()">Search</button>
       <span style="flex:1"></span>
       <button class="btn ghost" (click)="exportCsv()" [disabled]="exporting()" title="Transactions for the current selection (opens in Excel)">{{ exporting() ? 'Preparing…' : 'Export Excel (CSV)' }}</button>
       <button class="btn ghost" (click)="print()" title="Use Save as PDF in the print dialog">Export PDF</button>
     </div>
 
     @if (level() !== 'transaction') {
-      <div class="grid g-2">
+      <div class="grid">
         <div class="card"><h2>{{ names[level()] }} by revenue <small>click a bar to drill down</small></h2>
           <kf-state [loading]="loading() && !bd()" [error]="error()" [empty]="bd()?.rows?.length === 0" emptyText="No sales for this selection.">
           @if (bd(); as b) {
@@ -82,29 +79,12 @@ const NAMES: Record<string, string> = { department: 'Departments', category: 'Ca
           }
           </kf-state>
         </div>
-        <div class="card"><h2>Rank <small>{{ sort() === 'revenue' && dir() === 'asc' ? 'lowest' : 'top' }} sellers</small></h2>
-          <p class="muted">Use the column headers to sort. Sort by revenue ascending to see the lowest-selling {{ names[level()].toLowerCase() }}.</p>
-          <div class="toolbar"><button class="btn sm ghost" (click)="sortBy('revenue', 'desc')">Top sellers</button><button class="btn sm ghost" (click)="sortBy('revenue', 'asc')">Lowest sellers</button></div>
-        </div>
       </div>
       <div class="card">
         <kf-state [loading]="loading() && !bd()" [error]="error()" [empty]="bd()?.rows?.length === 0" emptyText="No sales for this selection.">
         @if (bd(); as b) {
-          <div class="table-wrap"><table>
-            <thead><tr>
-              <th class="sortable" (click)="sortBy('name')">{{ label1() }}</th><th class="num sortable" (click)="sortBy('revenue')">Revenue</th>
-              <th class="num sortable" (click)="sortBy('returns')">Returns</th><th class="num sortable" (click)="sortBy('net')">Net sales</th>
-              <th class="num sortable" (click)="sortBy('units')">Units</th><th class="num sortable" (click)="sortBy('orders')">Orders</th>
-              <th class="num">Share</th><th class="num">Profit</th></tr></thead>
-            <tbody>@for (r of b.rows; track r.key) {
-              <tr class="click" (click)="drill(r)" tabindex="0" (keyup.enter)="drill(r)">
-                <td>{{ r.label }}@if (level() === 'product') { <br><small class="muted">SKU {{ r.key }}</small> }</td>
-                <td class="num">{{ money(r.revenue) }}</td><td class="num">{{ money(r.returns) }}</td><td class="num"><b>{{ money(r.net) }}</b></td>
-                <td class="num">{{ int(r.units_sold) }}</td><td class="num">{{ int(r.orders) }}</td>
-                <td class="num"><span class="share" [style.width.px]="r.share_pct * 0.6"></span>{{ pct(r.share_pct) }}</td>
-                <td class="num">{{ r.profit === null ? '—' : money(r.profit) }}@if (r.profit !== null) { <br><small class="muted">{{ pct(r.profit_coverage_pct) }} covered</small> }</td></tr>
-            }</tbody>
-            <tfoot><tr><td><b>Total</b></td><td class="num"><b>{{ money(b.totalRevenue) }}</b></td><td colspan="6"></td></tr></tfoot></table></div>
+          <p class="muted small">Total revenue for this selection: <b>{{ money(b.totalRevenue) }}</b>. Click a row to drill down.</p>
+          <kf-table [columns]="bdCols()" [rows]="b.rows" rowKey="key" [clickable]="level() !== 'transaction'" searchPlaceholder="Search…" defaultSort="revenue" [exportName]="level() + '-report.csv'" (rowClick)="drill($event)"/>
         }
         </kf-state>
       </div>
@@ -114,21 +94,13 @@ const NAMES: Record<string, string> = { department: 'Departments', category: 'Ca
       }
     } @else {
       <div class="card">
-        <kf-state [loading]="loading() && !tx()" [error]="error()" [empty]="tx()?.rows?.length === 0" emptyText="No transactions match these filters.">
+        <kf-state [loading]="loading() && !tx()" [error]="error()">
         @if (tx(); as t) {
           <p class="muted">{{ int(t.total) }} lines · sales {{ money(t.totals.sales) }} · returns {{ money(t.totals.returns) }} · net {{ money(t.totals.amount) }}</p>
-          <div class="table-wrap"><table>
-            <thead><tr><th class="sortable" (click)="txSort('invoice')">Invoice</th><th class="sortable" (click)="txSort('date')">Date &amp; time</th>
-              <th class="sortable" (click)="txSort('product')">Product</th><th>SKU</th><th>Size / colour</th><th class="num sortable" (click)="txSort('qty')">Qty</th>
-              <th class="num">Price</th><th class="num">Discount</th><th class="num sortable" (click)="txSort('amount')">Total</th><th>Payment</th></tr></thead>
-            <tbody>@for (r of t.rows; track r.invoice_id + '-' + r.line_number) {
-              <tr class="click" (click)="open(r.invoice_id)" tabindex="0" (keyup.enter)="open(r.invoice_id)">
-                <td>{{ r.invoice_id }}@if (r.kind === 'RETURN') { <span class="pill bad" style="margin-left:6px">Return</span> }</td><td>{{ dt(r.started_at) }}</td>
-                <td>{{ r.product }}<br><small class="muted">{{ r.department }} · {{ r.category }}</small></td><td>{{ r.sku }}</td><td class="muted">not recorded</td>
-                <td class="num">{{ r.quantity }}</td><td class="num">{{ money(r.unit_price) }}</td><td class="num">{{ money(r.discount) }}</td>
-                <td class="num"><b>{{ money(r.amount) }}</b></td><td>{{ r.payment_methods || '—' }}</td></tr>
-            }</tbody></table></div>
-          <kf-pager [page]="t.page" [size]="t.size" [total]="t.total" (go)="goto($event)"/>
+          <kf-table #tt [columns]="txCols" [rows]="t.rows" [total]="t.total" [loading]="loading()" rowKey="_k" [clickable]="true" searchPlaceholder="Search product or invoice…"
+            defaultSort="date" defaultDir="desc" exportName="transactions.csv" [serverExport]="true" (query)="onTx($event)" (rowClick)="open($event.invoice_id)" (exportAll)="exportCsv()">
+            <ng-container filters><select class="field" [(ngModel)]="kind" (change)="tt.go(0)" aria-label="Type"><option value="">Sales &amp; returns</option><option value="SALE">Sales only</option><option value="RETURN">Returns only</option></select></ng-container>
+          </kf-table>
         }
         </kf-state>
       </div>
@@ -156,24 +128,16 @@ const NAMES: Record<string, string> = { department: 'Departments', category: 'Ca
         </div>
       </div>
       <div class="card"><h2>{{ names[invLevel()] }} <small>click a row to filter the whole report</small></h2>
-        <div class="table-wrap"><table>
-          <thead><tr><th>{{ invLevel() === 'product' ? 'Product' : invLevel() === 'category' ? 'Category' : 'Department' }}</th><th class="num">Products</th><th class="num">Units in stock</th><th class="num">Negative stock</th>
-            <th class="num">Sold (90 days)</th><th class="num">Sold (all time)</th><th>Last sold</th><th class="num">Slow-moving</th><th class="num">Never sold</th></tr></thead>
-          <tbody>@for (r of v.rows; track r.key) {
-            <tr [class.click]="invLevel() !== 'product'" (click)="invDrill(r)"><td>{{ r.label }}</td><td class="num">{{ int(r.products) }}</td><td class="num">{{ int(r.stock_units) }}</td>
-              <td class="num">{{ int(r.negative_products) }}</td><td class="num">{{ int(r.sold_last_90d) }}</td><td class="num">{{ int(r.sold_all_time) }}</td>
-              <td>{{ r.last_sold || '—' }}</td><td class="num">{{ int(r.slow_moving) }}</td><td class="num">{{ int(r.never_sold) }}</td></tr>
-          }</tbody></table></div></div>
+        <kf-table [columns]="invCols()" [rows]="v.rows" rowKey="key" [clickable]="invLevel() !== 'product'" searchPlaceholder="Search…" defaultSort="stock_units" exportName="inventory-report.csv" (rowClick)="invDrill($event)"/></div>
       <kf-unavailable title="Inventory valuation, low-stock alerts and size/colour stock" reason="Product cost is 0 for every item, no reorder level is set, and the workbook has no size or colour on products. Stock quantities are the POS snapshot only."
         [required]="['Purchase cost per item', 'A reorder level per item', 'Stock received / adjustment records', 'Size and colour per item']"/>
     }
     </kf-state>
   }
 
-  @if (detail(); as o) {
-    <div class="drawer-bg" (click)="detail.set(null)"></div>
-    <aside class="drawer" role="dialog" aria-label="Transaction detail">
-      <div style="display:flex;justify-content:space-between;align-items:center"><h1 style="font-size:24px">Invoice {{ o.invoice.invoice_id }}</h1><button class="btn ghost sm" (click)="detail.set(null)">Close</button></div>
+  <kf-drawer [open]="!!detail()" title="Transaction detail" (closed)="detail.set(null)">
+    @if (detail(); as o) {
+      <h2>Invoice {{ o.invoice.invoice_id }}</h2>
       <p><span class="pill" [class.bad]="o.invoice.kind === 'RETURN'" [class.info]="o.invoice.kind === 'SALE'">{{ o.invoice.kind === 'RETURN' ? 'Return' : 'Sale' }}</span> {{ dt(o.invoice.started_at) }}</p>
       <dl class="dl"><dt>Sub-total</dt><dd>{{ money(o.invoice.sub_total) }}</dd><dt>Tax</dt><dd>{{ money(o.invoice.tax_amount) }}</dd><dt>Grand total</dt><dd><b>{{ money(o.invoice.grand_total) }}</b></dd></dl>
       <h2>Products</h2>
@@ -182,8 +146,8 @@ const NAMES: Record<string, string> = { department: 'Departments', category: 'Ca
       <h2 style="margin-top:16px">Payments</h2>
       <div class="table-wrap"><table><thead><tr><th>Method</th><th class="num">Paid</th><th class="num">Net</th></tr></thead>
         <tbody>@for (x of o.payments; track x.payment_id) { <tr><td>{{ x.pay_type }}</td><td class="num">{{ money(x.pay_amount) }}</td><td class="num">{{ money(x.net_amount) }}</td></tr> }</tbody></table></div>
-    </aside>
-  }`,
+    }
+  </kf-drawer>`,
 })
 export class DrillDownPage {
   private api = inject(Api); rs = inject(RangeService);
@@ -203,6 +167,34 @@ export class DrillDownPage {
   sumLoading = signal(true); sumError = signal<string | null>(null); loading = signal(true); error = signal<string | null>(null); exporting = signal(false);
   label1 = computed(() => (this.level() === 'department' ? 'Department' : this.level() === 'category' ? 'Category' : 'Product'));
   private seq = 0;
+  bdCols = computed<Col[]>(() => [
+    { key: 'label', label: this.label1(), strong: true, text: (r) => r.label + (this.level() === 'product' ? ' (SKU ' + r.key + ')' : '') },
+    { key: 'revenue', label: 'Revenue', num: true, value: (r) => +r.revenue, text: (r) => money(r.revenue) }, { key: 'returns', label: 'Returns', num: true, value: (r) => +r.returns, text: (r) => money(r.returns) },
+    { key: 'net', label: 'Net sales', num: true, value: (r) => +r.net, text: (r) => money(r.net) }, { key: 'units_sold', label: 'Units', num: true, value: (r) => +r.units_sold, text: (r) => int(r.units_sold) },
+    { key: 'orders', label: 'Orders', num: true, value: (r) => +r.orders, text: (r) => int(r.orders) }, { key: 'share_pct', label: 'Share', num: true, value: (r) => +r.share_pct, text: (r) => pct(r.share_pct) },
+    { key: 'profit', label: 'Profit', num: true, value: (r) => (r.profit === null ? null : +r.profit), text: (r) => (r.profit === null ? '—' : money(r.profit)) },
+  ]);
+  txCols: Col[] = [
+    { key: 'invoice_id', label: 'Invoice', sort: 'invoice', text: (r) => r.invoice_id + (r.kind === 'RETURN' ? ' (return)' : '') }, { key: 'started_at', label: 'Date & time', sort: 'date', text: (r) => dt(r.started_at) },
+    { key: 'product', label: 'Product', sort: 'product' }, { key: 'sku', label: 'SKU', sort: false }, { key: 'quantity', label: 'Qty', num: true, sort: 'qty' },
+    { key: 'unit_price', label: 'Price', num: true, sort: false, text: (r) => money(r.unit_price) }, { key: 'discount', label: 'Discount', num: true, sort: false, hidden: true, text: (r) => money(r.discount) },
+    { key: 'amount', label: 'Total', num: true, sort: 'amount', strong: true, text: (r) => money(r.amount) }, { key: 'payment_methods', label: 'Payment', sort: false, text: (r) => r.payment_methods || '—' },
+  ];
+  invCols = computed<Col[]>(() => [
+    { key: 'label', label: this.invLevel() === 'product' ? 'Product' : this.invLevel() === 'category' ? 'Category' : 'Department', strong: true },
+    ...[['products', 'Products'], ['stock_units', 'Units in stock'], ['negative_products', 'Negative stock'], ['sold_last_90d', 'Sold (90 days)'], ['sold_all_time', 'Sold (all time)'], ['slow_moving', 'Slow-moving'], ['never_sold', 'Never sold']]
+      .map(([k, l]): Col => ({ key: k, label: l, num: true, value: (r) => +r[k], text: (r) => int(r[k]) })),
+    { key: 'last_sold', label: 'Last sold', text: (r) => r.last_sold || '—' },
+  ]);
+  private txq: TableQuery | null = null;
+  onTx(q: TableQuery) { this.txq = q; this.q = q.q; this.txSortCol = q.sort || 'date'; this.txDir = q.dir; this.pageNo = q.page; this.txSize = q.size; this.loadTx(); }
+  txSize = 25;
+  private loadTx() {
+    const mine = ++this.seq; this.loading.set(true);
+    this.api.get('/drill/transactions', { ...this.filters(), q: this.q, kind: this.kind, sort: this.txSortCol, dir: this.txDir, page: this.pageNo, size: this.txSize }).subscribe({
+      next: (t: any) => { if (mine === this.seq) { t.rows.forEach((r: any) => (r._k = r.invoice_id + '-' + r.line_number)); this.tx.set(t); this.loading.set(false); this.error.set(null); } },
+      error: (e) => { if (mine === this.seq) { this.error.set(errorText(e)); this.loading.set(false); } } });
+  }
 
   constructor() {
     effect(() => {
@@ -227,10 +219,9 @@ export class DrillDownPage {
       this.sumLoading.set(true);
       this.api.get('/drill/summary', { ...f, grain: this.grain() }).subscribe({ next: (s) => { if (mine === this.seq) { this.sum.set(s); this.sumLoading.set(false); this.sumError.set(null); } }, error: fail });
       if (this.level() === 'transaction') {
-        this.api.get('/drill/transactions', { ...f, q: this.q, kind: this.kind, sort: this.txSortCol, dir: this.txDir, page: this.pageNo, size: 25 })
-          .subscribe({ next: (t) => { if (mine === this.seq) { this.tx.set(t); this.loading.set(false); this.error.set(null); } }, error: fail });
+        this.loadTx();
       } else {
-        this.api.get('/drill/breakdown', { ...f, level: this.level(), q: this.q, sort: this.sort(), dir: this.dir() })
+        this.api.get('/drill/breakdown', { ...f, level: this.level(), sort: 'revenue', dir: 'desc' })
           .subscribe({ next: (b) => { if (mine === this.seq) { this.bd.set(b); this.loading.set(false); this.error.set(null); } }, error: fail });
       }
     } else {

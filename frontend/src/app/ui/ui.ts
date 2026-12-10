@@ -157,7 +157,7 @@ export class Donut {
   selector: 'kf-kpi',
   standalone: true,
   template: `
-    <div class="kpi" [class.kpi-muted]="muted()">
+    <div class="kpi" [class.kpi-muted]="muted()" [attr.title]="hint() || null">
       <div class="kpi-label">{{ label() }}</div>
       <div class="kpi-value">{{ value() }}</div>
       @if (change() !== null && change() !== undefined) {

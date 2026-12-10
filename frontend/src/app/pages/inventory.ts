@@ -3,9 +3,10 @@ import { Api } from '../core/api';
 import { liveData } from '../core/live';
 import { int } from '../core/fmt';
 import { Bars, Kpi, State, Unavailable } from '../ui/ui';
+import { Col, DataTable } from '../ui/table';
 
 @Component({
-  standalone: true, imports: [Kpi, Bars, State, Unavailable],
+  standalone: true, imports: [Kpi, Bars, State, Unavailable, DataTable],
   template: `
   <div class="page-head"><div><h1>Inventory</h1><p>Stock as recorded in the POS item master. No stock quantities are changed by this dashboard.</p></div></div>
   <kf-state [loading]="d.loading() && !d.data()" [error]="d.error()">
@@ -28,14 +29,14 @@ import { Bars, Kpi, State, Unavailable } from '../ui/ui';
     </div>
     <kf-unavailable title="Stock by size and colour" [reason]="v.size_colour_note" [required]="['Size and colour per product variant in the POS']"/>
     @if (v.reorder.length) {
-      <div class="card"><h2>Reorder requirements</h2><div class="table-wrap"><table><thead><tr><th>Product</th><th class="num">In stock</th><th class="num">Reorder level</th><th class="num">Reorder qty</th></tr></thead>
-        <tbody>@for (r of v.reorder; track r.item_id) { <tr><td>{{ r.name }}</td><td class="num">{{ r.in_stock_qty }}</td><td class="num">{{ r.reorder_level }}</td><td class="num">{{ r.reorder_qty }}</td></tr> }</tbody></table></div></div>
+      <div class="card"><h2>Reorder requirements</h2><kf-table [columns]="cols" [rows]="v.reorder" rowKey="item_id" searchPlaceholder="Search products…" exportName="reorder.csv" [initialSize]="25"/></div>
     }
   }
   </kf-state>`,
 })
 export class InventoryPage {
   private api = inject(Api);
+  cols: Col[] = [{ key: 'name', label: 'Product', strong: true }, { key: 'in_stock_qty', label: 'In stock', num: true }, { key: 'reorder_level', label: 'Reorder level', num: true }, { key: 'reorder_qty', label: 'Reorder qty', num: true }];
   int = int; fmt = (v: number) => int(v);
   d = liveData(() => this.api.get('/inventory'));
   dept = (v: any) => v.by_department.map((x: any) => ({ label: x.name, value: +x.stock_units, note: x.negative ? x.negative + ' negative' : '' }));

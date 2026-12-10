@@ -34,7 +34,6 @@ public class CustomerService {
         this.loyalSpend = loyalSpend == null ? BigDecimal.ZERO : loyalSpend;
     }
 
-    public record Page(List<Map<String, Object>> rows, long total, int page, int size) {}
     public record Input(String name, String phone, String email, String notes) {}
 
     /** customers joined to their lifetime stats and tag; reused by the list, the detail and the order drawer. */
@@ -61,7 +60,7 @@ public class CustomerService {
                         + ". Only closed sales attached to a customer count; returns and unpaid invoices do not.");
     }
 
-    public Page list(String q, String tag, String sort, String dir, int page, int size) {
+    public Paging list(String q, String tag, String sort, String dir, int page, int size) {
         var ps = base();
         var w = new StringBuilder(" where true ");
         if (q != null && !q.isBlank()) { w.append(" and (t.name ilike :q or t.phone like :qp or t.email ilike :q) "); ps.addValue("q", "%" + q.trim().replace("%", "") + "%").addValue("qp", "%" + digits(q) + "%"); }
@@ -71,11 +70,11 @@ public class CustomerService {
         }
         String col = SORT.getOrDefault(sort == null ? "last" : sort, "t.last_order");
         String d = "asc".equalsIgnoreCase(dir) ? "asc" : "desc";
-        int sz = Math.min(Math.max(size, 1), 100), pg = Math.max(page, 0);
+        int sz = Paging.size(size, 100), pg = Paging.page(page);
         long total = db.queryForObject("with t as (" + STATS + ") select count(*) from t" + w, ps, Long.class);
         ps.addValue("lim", sz).addValue("off", (long) pg * sz);
         var rows = db.queryForList("with t as (" + STATS + ") select * from t" + w + " order by " + col + " " + d + " nulls last, t.id limit :lim offset :off", ps);
-        return new Page(rows, total, pg, sz);
+        return new Paging(rows, total, pg, sz);
     }
 
     public Map<String, Object> summary() {
@@ -97,7 +96,7 @@ public class CustomerService {
     public Map<String, Object> get(long id, int page, int size) {
         var rows = db.queryForList("with t as (" + STATS + ") select * from t where t.id = :id", base().addValue("id", id));
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer not found.");
-        int sz = Math.min(Math.max(size, 1), 100), pg = Math.max(page, 0);
+        int sz = Paging.size(size, 100), pg = Paging.page(page);
         var ps = new MapSqlParameterSource("id", id).addValue("lim", sz).addValue("off", (long) pg * sz);
         long total = db.queryForObject("select count(*) from invoice where customer_ref = :id", ps, Long.class);
         var orders = db.queryForList("""
@@ -106,7 +105,7 @@ public class CustomerService {
                    (select string_agg(distinct pay_type, ' + ' order by pay_type) from payment x where x.invoice_id = i.invoice_id) pay_methods
             from invoice i where i.customer_ref = :id order by i.started_at desc, i.invoice_id desc limit :lim offset :off""", ps);
         var out = new LinkedHashMap<String, Object>(rows.get(0));
-        out.put("purchases", new Page(orders, total, pg, sz));
+        out.put("purchases", new Paging(orders, total, pg, sz));
         return out;
     }
 

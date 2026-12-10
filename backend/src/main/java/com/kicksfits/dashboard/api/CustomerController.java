@@ -17,7 +17,7 @@ public class CustomerController {
     public CustomerController(CustomerService service) { this.service = service; }
 
     @GetMapping
-    public CustomerService.Page list(@RequestParam(required = false) String q, @RequestParam(required = false) String tag, @RequestParam(defaultValue = "last") String sort,
+    public Paging list(@RequestParam(required = false) String q, @RequestParam(required = false) String tag, @RequestParam(defaultValue = "last") String sort,
                                      @RequestParam(defaultValue = "desc") String dir, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {
         return service.list(q, tag, sort, dir, page, size);
     }

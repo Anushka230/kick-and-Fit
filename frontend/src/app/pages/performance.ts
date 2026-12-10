@@ -5,9 +5,10 @@ import { liveData } from '../core/live';
 import { RangeService } from '../core/range';
 import { int, money, money0, pct } from '../core/fmt';
 import { Bars, LineChart, State } from '../ui/ui';
+import { Col, DataTable } from '../ui/table';
 
 @Component({
-  standalone: true, imports: [Bars, LineChart, State],
+  standalone: true, imports: [Bars, LineChart, State, DataTable],
   template: `
   <div class="page-head"><div><h1>Product performance</h1><p>{{ rs.label() }} · revenue is sale-line value before tax; returns are shown separately, never as sales.</p></div></div>
   <kf-state [loading]="d.loading() && !d.data()" [error]="d.error()">
@@ -21,9 +22,8 @@ import { Bars, LineChart, State } from '../ui/ui';
       <div class="card"><h2>Revenue by category <small>POS category (TypeGID)</small></h2><kf-bars [data]="v.cat" [fmt]="money0" color="var(--s3)"/></div>
     </div>
     <div class="card"><h2>Product detail</h2>
-      <div class="table-wrap"><table><thead><tr><th>Product</th><th class="num">Units sold</th><th class="num">Revenue</th><th class="num">Orders</th><th class="num">Units returned</th><th class="num">Return rate</th><th></th></tr></thead>
-        <tbody>@for (r of v.table; track r.id) { <tr><td>{{ r.name }}</td><td class="num">{{ int(r.units_sold) }}</td><td class="num">{{ money(r.revenue) }}</td><td class="num">{{ int(r.orders) }}</td>
-          <td class="num">{{ int(r.units_returned) }}</td><td class="num">{{ pct(r.return_rate) }}</td><td><button class="btn ghost sm" (click)="trend(r)">Trend</button></td></tr> }</tbody></table></div>
+      <kf-table [columns]="cols" [rows]="v.table" rowKey="id" searchPlaceholder="Search products…" exportName="product-performance.csv" defaultSort="revenue" [clickable]="true" (rowClick)="trend($event)"/>
+      <p class="muted small">Click a row to see its monthly units.</p>
     </div>
     @if (t(); as tr) {
       <div class="card" style="margin-top:16px"><h2>{{ tr.name }} — monthly units <small>all time</small></h2><kf-line-chart [labels]="tr.labels" [series]="tr.series" [fmt]="fmtInt" label="Product trend"/></div>
@@ -36,6 +36,12 @@ export class PerformancePage {
   private api = inject(Api); rs = inject(RangeService);
   money = money; money0 = money0; int = int; pct = pct; fmtInt = (v: number) => int(v);
   t = signal<any>(null);
+  cols: Col[] = [
+    { key: 'name', label: 'Product', strong: true }, { key: 'units_sold', label: 'Units sold', num: true, value: (r) => +r.units_sold, text: (r) => int(r.units_sold) },
+    { key: 'revenue', label: 'Revenue', num: true, value: (r) => +r.revenue, text: (r) => money(r.revenue) }, { key: 'orders', label: 'Orders', num: true, value: (r) => +r.orders, text: (r) => int(r.orders) },
+    { key: 'units_returned', label: 'Units returned', num: true, value: (r) => +r.units_returned, text: (r) => int(r.units_returned) },
+    { key: 'return_rate', label: 'Return rate', num: true, value: (r) => (r.return_rate == null ? null : +r.return_rate), text: (r) => pct(r.return_rate) },
+  ];
   d = liveData((p) => forkJoin({
     best: this.api.get<any[]>('/sales/by', { ...p, group: 'product', sort: 'revenue', limit: 10 }),
     worst: this.api.get<any[]>('/sales/by', { ...p, group: 'product', sort: 'units', dir: 'asc', limit: 300 }),

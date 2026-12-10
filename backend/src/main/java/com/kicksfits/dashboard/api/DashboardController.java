@@ -77,7 +77,7 @@ public class DashboardController {
     }
 
     @GetMapping("/orders")
-    public Operations.Page orders(@RequestParam(required = false) String range, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+    public Paging orders(@RequestParam(required = false) String range, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                   @RequestParam(required = false) String q, @RequestParam(required = false) String status, @RequestParam(required = false) String kind,
                                   @RequestParam(required = false) String payType, @RequestParam(required = false) Long customer,
@@ -91,7 +91,7 @@ public class DashboardController {
     public Map<String, Object> order(@PathVariable long id) { return ops.order(id); }
 
     @GetMapping("/products")
-    public Operations.Page products(@RequestParam(required = false) String q, @RequestParam(required = false) Long department, @RequestParam(required = false) Long category,
+    public Paging products(@RequestParam(required = false) String q, @RequestParam(required = false) Long department, @RequestParam(required = false) Long category,
                                     @RequestParam(required = false) String status, @RequestParam(required = false) String stock,
                                     @RequestParam(defaultValue = "revenue") String sort, @RequestParam(defaultValue = "desc") String dir,
                                     @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {
@@ -117,7 +117,7 @@ public class DashboardController {
     }
 
     @GetMapping("/payments")
-    public Operations.Page payments(@RequestParam(required = false) String range, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+    public Paging payments(@RequestParam(required = false) String range, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                     @RequestParam(required = false) String type, @RequestParam(defaultValue = "date") String sort, @RequestParam(defaultValue = "desc") String dir,
                                     @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {

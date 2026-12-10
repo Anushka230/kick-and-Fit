@@ -13,5 +13,5 @@ COPY --from=build /src/target/app.jar app.jar
 USER app
 EXPOSE 8080
 # Render free instances have 512 MB RAM: cap the heap well below that.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k"
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k -Djava.awt.headless=true"
 ENTRYPOINT ["java","-jar","app.jar"]

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { ApiError, Brand, Category, CatalogApi, Supplier, val } from './catalog-api';
 
 type Kind = 'brands' | 'categories' | 'suppliers';
@@ -7,9 +7,10 @@ type Kind = 'brands' | 'categories' | 'suppliers';
   selector: 'cat-setup',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="page-head"><h1>Brands, categories &amp; suppliers</h1><p>Lists used by your catalogue products.</p></div>
+    <div class="page-head"><h1>{{ title() }}</h1><p>Used by your catalogue products.</p></div>
     @if (error()) { <div class="error-box" role="alert"><span>{{ error() }}</span><button class="link" (click)="error.set('')">Dismiss</button></div> }
     <div class="kf-cols">
+      @if (show("brands")) {
       <section class="card">
         <h3>Brands <span class="pill">{{ brands().length }}</span></h3>
         @if (api.canWrite()) {
@@ -33,7 +34,9 @@ type Kind = 'brands' | 'categories' | 'suppliers';
           } @empty { <li class="muted">No brands yet.</li> }
         </ul>
       </section>
+      }
 
+      @if (show("categories")) {
       <section class="card">
         <h3>Categories <span class="pill">{{ categories().length }}</span></h3>
         @if (api.canWrite()) {
@@ -61,7 +64,9 @@ type Kind = 'brands' | 'categories' | 'suppliers';
           } @empty { <li class="muted">No categories yet.</li> }
         </ul>
       </section>
+      }
 
+      @if (show("suppliers")) {
       <section class="card">
         <h3>Suppliers <span class="pill">{{ suppliers().length }}</span></h3>
         @if (api.canWrite()) {
@@ -79,10 +84,14 @@ type Kind = 'brands' | 'categories' | 'suppliers';
           } @empty { <li class="muted">No suppliers yet.</li> }
         </ul>
       </section>
+      }
     </div>
   `,
 })
 export class KfSetup implements OnInit {
+  only = input<Kind | ''>('');
+  show = (k: Kind) => !this.only() || this.only() === k;
+  title = () => ({ brands: 'Brands', categories: 'Categories', suppliers: 'Suppliers', '': 'Brands, categories & suppliers' })[this.only()];
   readonly api = inject(CatalogApi);
   readonly v = val;
   readonly brands = signal<Brand[]>([]); readonly categories = signal<Category[]>([]); 

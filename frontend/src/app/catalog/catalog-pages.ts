@@ -13,7 +13,7 @@ import { KfProducts } from './product-list';
   template: `
     <cat-stats (open)="router.navigate(['/catalogue', $event])" />
     <cat-product-list (edit)="router.navigate($event === 'new' ? ['/catalogue/new'] : ['/catalogue', $event, 'edit'])" (view)="router.navigate(['/catalogue', $event])" />
-    <p class="muted">Need to add many products? <a routerLink="/catalogue/ai">Create from photos with AI</a>.</p>`,
+    <p class="muted">Adding many products? Use <a routerLink="/catalog-mode">Catalog Mode</a> (photos, variants and review in one flow) or <a routerLink="/import">import an Excel sheet and invoice</a>.</p>`,
 })
 export class CataloguePage { router = inject(Router); }
 
@@ -38,5 +38,5 @@ export class ProductDetailPage {
   warning: string = (history.state?.warning as string) ?? '';
 }
 
-@Component({ standalone: true, imports: [KfSetup], changeDetection: ChangeDetectionStrategy.OnPush, template: `<cat-setup />` })
-export class CatalogueSetupPage {}
+@Component({ standalone: true, imports: [KfSetup], changeDetection: ChangeDetectionStrategy.OnPush, template: `<cat-setup [only]="only()" />` })
+export class CatalogueSetupPage { only = input<'brands' | 'categories' | 'suppliers' | ''>(''); }

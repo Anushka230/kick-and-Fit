@@ -30,5 +30,20 @@ All routes are under `/api/catalog` and need the owner login (except image bytes
 Set `ANTHROPIC_API_KEY` (optionally `ANTHROPIC_MODEL`) on the backend, or for a free option `GEMINI_API_KEY` from Google AI Studio (optionally `GEMINI_MODEL`, default `gemini-2.5-flash`). Claude is used when both are set. The model only suggests: sizes are returned only when printed in the photo, prices are never suggested,
 and low-confidence fields are flagged for review. The owner edits and saves; saved products start as `pending_review`.
 
+## Import (Excel + invoice PDF) - `V6__catalog_import.sql`
+`POST /import/preview` (multipart `excel` .xlsx required, `pdf` optional, 10 MB each) parses and validates and **saves nothing**. `POST /import/validate` re-checks rows the owner edited.
+`POST /import/commit` needs `confirmed: true`; it re-validates server side and creates **draft** products in one transaction (all or nothing).
+- Columns are matched by title (Name, SKU, Barcode, Brand, Category, Colour, Size, MRP, Selling Price, Cost, Product ID, Gender, Material, Style, Description). Rows sharing a Product ID (or name + brand) become one product with several variants.
+- Errors: missing name/SKU/price, selling price above MRP, SKU/barcode/Product ID already in the catalogue or duplicated in the file. Existing products are never merged or overwritten. Unknown brand/category is a warning and is left empty (never auto-created).
+- Invoice PDF text is only evidence: each Excel row is marked found / not found on the invoice, and invoice lines not in the sheet are listed but never imported.
+- Idempotency: the same files with the same row selection can be committed once (`catalog_import_batch.file_hash`).
+- Imports write only `catalog_*` tables.
+
+## Other additions
+- `GET /api/audit` (owner only, read-only, paged): the `catalog_audit` trail incl. imports.
+- Variants have an optional `price` (`V7__variant_price.sql`), never above the product MRP; null = product price.
+- A product can be made `active` (create, update or bulk) only with a category, a selling price above 0 and an active variant.
+- Frontend: sidebar groups per the brief (collapsible; choice stored in localStorage), Catalog Mode wizard (`/catalog-mode`, replaces the old AI page), Data Import (`/import`, tabs: catalogue and POS workbook), Audit Log, Settings (read-only), shared toast/confirm/badge kit in `ui/kit.ts`.
+
 ## Not built yet
-Excel bulk import for the catalogue, invoice PDF extraction, duplicate-merge tools and catalogue analytics beyond the dashboard counts.
+Duplicate-merge tools, catalogue analytics beyond dashboard counts, frontend unit tests, a shared data-table/drawer component for every legacy page (the older POS pages keep their own tables), inventory-movement chart (no reliable stock history in the POS data), a local (offline) OCR engine: scanned invoices are read by the configured AI provider or not at all.

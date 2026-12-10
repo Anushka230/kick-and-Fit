@@ -6,9 +6,9 @@ import { dt, int } from '../core/fmt';
 import { State } from '../ui/ui';
 
 @Component({
-  standalone: true, imports: [State],
+  selector: 'kf-data-page', standalone: true, imports: [State],
   template: `
-  <div class="page-head"><div><h1>Data &amp; sync</h1><p>Workbook imports, reconciliation against the source, data-quality checks and POS connector activity.</p></div></div>
+  <div class="page-head"><div><h2>POS workbook &amp; sync</h2><p>Workbook imports, reconciliation against the source, data-quality checks and POS connector activity.</p></div></div>
   <div class="card" style="margin-bottom:16px"><h2>Import the POS workbook</h2>
     <p class="muted">Upload the .xlsx export. Re-importing the same file changes nothing; a newer export adds new invoices and updates changed ones. Nothing is ever deleted.</p>
     <div class="toolbar"><input type="file" accept=".xlsx" (change)="file = $any($event.target).files[0]" aria-label="Workbook file">

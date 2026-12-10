@@ -49,11 +49,11 @@ import { ApiError, GENDER_LABEL, HistoryRow, CatalogApi, money, Product, shortDa
       <section class="card">
         <h3>Variants <span class="pill">{{ p.variants.length }}</span></h3>
         <div class="table-wrap"><table>
-          <thead><tr><th>SKU</th><th>Barcode</th><th>Colour</th><th>Size</th><th>Material</th><th>Style</th><th>Status</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Barcode</th><th>Colour</th><th>Size</th><th>Material</th><th>Style</th><th class="num">Price</th><th>Status</th></tr></thead>
           <tbody>
             @for (v of p.variants; track v.id) {
-              <tr><td><code>{{ v.sku }}</code></td><td>{{ v.barcode ?? '—' }}</td><td>{{ v.color ?? '—' }}</td><td>{{ v.size ?? '—' }}</td><td>{{ v.material ?? '—' }}</td><td>{{ v.style ?? '—' }}</td><td>{{ v.status }}</td></tr>
-            } @empty { <tr><td colspan="7" class="center muted pad">No variants yet.</td></tr> }
+              <tr><td><code>{{ v.sku }}</code></td><td>{{ v.barcode ?? '—' }}</td><td>{{ v.color ?? '—' }}</td><td>{{ v.size ?? '—' }}</td><td>{{ v.material ?? '—' }}</td><td>{{ v.style ?? '—' }}</td><td class="num">{{ v.price != null ? money(v.price, p.currency) : 'product price' }}</td><td>{{ v.status }}</td></tr>
+            } @empty { <tr><td colspan="8" class="center muted pad">No variants yet.</td></tr> }
           </tbody>
         </table></div>
         <p class="muted">The catalogue holds product details only. Stock and sales come from the POS data and are not changed here.</p>

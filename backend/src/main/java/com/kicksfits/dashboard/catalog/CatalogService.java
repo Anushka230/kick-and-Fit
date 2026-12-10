@@ -185,7 +185,13 @@ public class CatalogService {
         Object vs = in.get("variants");
         List<Map<String, Object>> variants = vs == null ? List.of() : (List<Map<String, Object>>) vs;
         if (variants.size() > 500) throw bad("At most 500 variants per request.");
-        if ("active".equals(f.getOrDefault("status", "draft")) && variants.isEmpty()) throw bad("An active product needs at least one variant.");
+        if ("active".equals(f.getOrDefault("status", "draft"))) {
+            var problems = new ArrayList<String>();
+            if (variants.isEmpty()) problems.add("it needs at least one variant");
+            if (f.get("categoryId") == null) problems.add("choose a category");
+            if (f.get("sellingPrice") instanceof BigDecimal sp && sp.signum() <= 0) problems.add("selling price must be above 0");
+            if (!problems.isEmpty()) throw bad("An incomplete product cannot be active: " + String.join("; ", problems) + ".");
+        }
         checkVariantBatch(variants);
         try {
             var cols = new ArrayList<String>(); var ph = new ArrayList<String>(); var ps = new MapSqlParameterSource();
@@ -202,7 +208,11 @@ public class CatalogService {
         var f = productFields(in, false);
         var before = product(id);
         if (f.isEmpty()) return before;
-        if ("active".equals(f.get("status")) && ((List<?>) before.get("variants")).isEmpty()) throw bad("An active product needs at least one variant.");
+        if ("active".equals(f.get("status")) || ("active".equals(before.get("status")) && !f.containsKey("status"))) {
+            var problems = activationProblems(id, f.containsKey("categoryId") ? (Long) f.get("categoryId") : (before.get("categoryId") == null ? null : Long.parseLong(before.get("categoryId").toString())),
+                    f.containsKey("sellingPrice") ? (BigDecimal) f.get("sellingPrice") : new BigDecimal(before.get("sellingPrice").toString()));
+            if (!problems.isEmpty()) throw bad("This product cannot be active yet: " + String.join("; ", problems) + ".");
+        }
         try {
             var sets = new ArrayList<String>(); var ps = new MapSqlParameterSource("id", id);
             f.forEach((k, v) -> { sets.add(COL.get(k) + " = " + (k.equals("attributes") ? "cast(:" + k + " as jsonb)" : ":" + k)); ps.addValue(k, v); });
@@ -216,6 +226,15 @@ public class CatalogService {
         }
         if (!diff.isEmpty()) audit(user, "product", id, "update", diff);
         return after;
+    }
+
+    /** Why a product is not complete enough to be active. Empty list = fine. Shared by create, update and bulk status changes. */
+    List<String> activationProblems(long id, Long categoryId, BigDecimal sellingPrice) {
+        var out = new ArrayList<String>();
+        if (db.queryForObject("select count(*) from catalog_variant where product_id = :i and status = 'active'", Map.of("i", id), Integer.class) == 0) out.add("it needs at least one active variant");
+        if (categoryId == null) out.add("choose a category");
+        if (sellingPrice == null || sellingPrice.signum() <= 0) out.add("selling price must be above 0");
+        return out;
     }
 
     @Transactional
@@ -240,7 +259,7 @@ public class CatalogService {
         var p = new LinkedHashMap<String, Object>(rows.get(0));
         try { p.put("attributes", json.readValue((String) p.remove("attrs"), Map.class)); } catch (JsonProcessingException e) { p.put("attributes", Map.of()); }
         p.put("createdAt", iso(p.get("createdAt"))); p.put("updatedAt", iso(p.get("updatedAt")));
-        p.put("variants", db.queryForList("select id, sku, barcode, color, size, material, style, status from catalog_variant where product_id = :id order by id", Map.of("id", id)));
+        p.put("variants", db.queryForList("select id, sku, barcode, color, size, material, style, price, status from catalog_variant where product_id = :id order by id", Map.of("id", id)));
         p.put("images", db.queryForList("select id, '/api/catalog/images/' || id as url, alt, position from catalog_image where product_id = :id order by position, created_at", Map.of("id", id)));
         return p;
     }
@@ -249,7 +268,8 @@ public class CatalogService {
 
     // ------------------------------------------------------------------ list / filters / export
     private static final Map<String, String> SORT = Map.of("name", "lower(p.name), p.id", "newest", "p.created_at desc, p.id desc", "oldest", "p.created_at, p.id",
-            "updated", "p.updated_at desc, p.id desc", "price_asc", "p.selling_price, p.id", "price_desc", "p.selling_price desc, p.id");
+            "updated", "p.updated_at desc, p.id desc", "price_asc", "p.selling_price, p.id", "price_desc", "p.selling_price desc, p.id",
+            "name_desc", "lower(p.name) desc, p.id desc", "updated_asc", "p.updated_at, p.id");
 
     private String where(MapSqlParameterSource ps, String q, Long brandId, Long categoryId, String status) {
         var w = new StringBuilder(" where true");
@@ -278,9 +298,9 @@ public class CatalogService {
                    (select count(*) from catalog_variant v where v.product_id = p.id) as "variantCount",
                    (select min(sku) from catalog_variant v where v.product_id = p.id) as "firstSku",
                    (select '/api/catalog/images/' || i.id from catalog_image i where i.product_id = p.id order by i.position, i.created_at limit 1) as "imageUrl",
-                   p.created_at as "createdAt"
+                   p.created_at as "createdAt", p.updated_at as "updatedAt"
             from catalog_product p left join catalog_brand b on b.id = p.brand_id left join catalog_category c on c.id = p.category_id""" + w + " order by " + order + " limit :lim offset :off", ps);
-        items.forEach(r -> r.put("createdAt", iso(r.get("createdAt"))));
+        items.forEach(r -> { r.put("createdAt", iso(r.get("createdAt"))); r.put("updatedAt", iso(r.get("updatedAt"))); });
         return Map.of("total", total, "limit", lim, "offset", off, "items", items);
     }
 
@@ -336,8 +356,12 @@ public class CatalogService {
             case "set_status" -> {
                 String s = text(in, "status", 20, true);
                 if (!STATUSES.contains(s)) throw bad("Unknown status.");
-                if (s.equals("active") && db.queryForObject("select count(*) from catalog_product p where p.id in (:ids) and not exists (select 1 from catalog_variant v where v.product_id = p.id)", ps, Integer.class) > 0)
-                    throw bad("Some selected products have no variants, so they cannot be made active.");
+                if (s.equals("active")) {
+                    var incomplete = db.queryForList("""
+                        select p.name from catalog_product p where p.id in (:ids) and (p.category_id is null or p.selling_price <= 0
+                          or not exists (select 1 from catalog_variant v where v.product_id = p.id and v.status = 'active')) order by p.name limit 5""", ps, String.class);
+                    if (!incomplete.isEmpty()) throw bad("Incomplete products cannot be made active (each needs a category, a price above 0 and an active variant): " + String.join(", ", incomplete) + ".");
+                }
                 set = "status = :v"; ps.addValue("v", s);
             }
             case "set_brand" -> { set = "brand_id = :v"; ps.addValue("v", id(in, "brandId")); }
@@ -380,7 +404,13 @@ public class CatalogService {
     private long insertVariant(long productId, Map<String, Object> v) {
         var ps = new MapSqlParameterSource("p", productId).addValue("sku", text(v, "sku", 80, true)).addValue("bc", text(v, "barcode", 80, false))
                 .addValue("co", text(v, "color", 60, false)).addValue("si", text(v, "size", 20, false)).addValue("ma", text(v, "material", 60, false)).addValue("st", text(v, "style", 60, false));
-        return insertId("insert into catalog_variant(product_id, sku, barcode, color, size, material, style) values (:p,:sku,:bc,:co,:si,:ma,:st) returning id", ps);
+        var price = money(v, "price", 1e9);
+        if (price != null) {
+            var mrp = db.queryForList("select mrp from catalog_product where id = :p and mrp is not null", Map.of("p", productId), BigDecimal.class);
+            if (!mrp.isEmpty() && price.compareTo(mrp.get(0)) > 0) throw bad("Variant price " + price.toPlainString() + " is above the product MRP.");
+        }
+        ps.addValue("pr", price);
+        return insertId("insert into catalog_variant(product_id, sku, barcode, color, size, material, style, price) values (:p,:sku,:bc,:co,:si,:ma,:st,:pr) returning id", ps);
     }
 
     @Transactional
@@ -408,6 +438,7 @@ public class CatalogService {
             if (!in.containsKey(f[0])) continue;
             sets.add(f[0] + " = :" + f[0]); ps.addValue(f[0], text(in, f[0], Integer.parseInt(f[1]), f[0].equals("sku")));
         }
+        if (in.containsKey("price")) { sets.add("price = :price"); ps.addValue("price", money(in, "price", 1e9)); }
         if (in.containsKey("status")) {
             String s = text(in, "status", 10, true);
             if (!Set.of("active", "inactive").contains(s)) throw bad("status must be active or inactive.");

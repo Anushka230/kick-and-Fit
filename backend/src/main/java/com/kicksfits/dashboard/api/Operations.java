@@ -17,9 +17,8 @@ public class Operations {
         this.customers = customers;
     }
 
-    public record Page(List<Map<String, Object>> rows, long total, int page, int size) {}
 
-    private static int clampSize(int s) { return Math.max(1, Math.min(s, 200)); }
+    private static int clampSize(int s) { return Paging.size(s, 200); }
 
     // ------------------------------------------------------------------ Orders
     public record OrderFilter(String q, String status, String kind, String payType, Long customer, BigDecimal min, BigDecimal max,
@@ -27,7 +26,7 @@ public class Operations {
 
     private static final Map<String, String> ORDER_SORT = Map.of("date", "i.started_at", "total", "i.grand_total", "id", "i.invoice_id", "subtotal", "i.sub_total");
 
-    public Page orders(Range r, OrderFilter f) {
+    public Paging orders(Range r, OrderFilter f) {
         var ps = Analytics.p(r);
         var w = new StringBuilder(" where " + Analytics.INV_RANGE);
         if (f.q() != null && !f.q().isBlank()) {
@@ -59,7 +58,7 @@ public class Operations {
                    (select string_agg(distinct pay_type, ' + ' order by pay_type) from payment x where x.invoice_id = pg.invoice_id) pay_methods,
                    (select coalesce(sum(net_amount),0) from payment x where x.invoice_id = pg.invoice_id) paid
             from pg order by %s %s, pg.invoice_id desc""".formatted(w, sort, dir, sort.replace("i.", "pg."), dir), ps);
-        return new Page(rows, total, page, size);
+        return new Paging(rows, total, page, size);
     }
 
     public Map<String, Object> order(long id) {
@@ -85,7 +84,7 @@ public class Operations {
     private static final Map<String, String> PROD_SORT = Map.of("name", "p.name", "price", "p.price", "stock", "p.in_stock_qty", "units", "s.units_sold",
             "revenue", "s.revenue", "lastSold", "s.last_sold", "id", "p.item_id");
 
-    public Page products(String q, Long department, Long category, String status, String stock, String sort, String dir, int page, int size) {
+    public Paging products(String q, Long department, Long category, String status, String stock, String sort, String dir, int page, int size) {
         var ps = new MapSqlParameterSource();
         var w = new StringBuilder(" where true ");
         if (q != null && !q.isBlank()) { w.append(" and (p.name ilike :q or p.item_id ilike :q or p.barcode ilike :q) "); ps.addValue("q", "%" + q.trim().replace("%", "") + "%"); }
@@ -116,7 +115,7 @@ public class Operations {
                         when p.reorder_level > 0 and p.in_stock_qty <= p.reorder_level then 'low' else 'ok' end stock_status,
                    coalesce(s.units_sold,0) units_sold, coalesce(s.revenue,0) revenue, coalesce(s.units_returned,0) units_returned, s.last_sold
             """ + base + " order by " + order + " limit :lim offset :off", ps);
-        return new Page(rows, total, pg, sz);
+        return new Paging(rows, total, pg, sz);
     }
 
     public Map<String, Object> productFilters() {
@@ -194,7 +193,7 @@ public class Operations {
         });
     }
 
-    public Page payments(Range r, String type, String sort, String dir, int page, int size) {
+    public Paging payments(Range r, String type, String sort, String dir, int page, int size) {
         var ps = Analytics.p(r);
         var w = new StringBuilder(" where " + Analytics.PAY_RANGE);
         if (type != null && !type.isBlank()) { w.append(" and p.pay_type = :t "); ps.addValue("t", type.toUpperCase()); }
@@ -205,7 +204,7 @@ public class Operations {
         var rows = a.rows("""
             select p.payment_id, p.invoice_id_raw invoice_id, (p.invoice_id is not null) linked, i.status invoice_status, p.pay_type, p.pay_amount, p.amt_change, p.net_amount, p.created_at, p.is_void
             from payment p left join invoice i on i.invoice_id = p.invoice_id""" + w + " order by " + col + ("asc".equalsIgnoreCase(dir) ? " asc" : " desc") + ", p.payment_id limit :lim offset :off", ps);
-        return new Page(rows, total, pg, sz);
+        return new Paging(rows, total, pg, sz);
     }
 
     // ------------------------------------------------------------------ Returns

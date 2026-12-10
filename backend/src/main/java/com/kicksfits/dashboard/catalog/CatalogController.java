@@ -23,8 +23,23 @@ public class CatalogController {
     static final int MAX_IMAGE = 5 * 1024 * 1024;
     private final CatalogService svc;
     private final AiService ai;
+    private final CatalogImportService imports;
 
-    public CatalogController(CatalogService svc, AiService ai) { this.svc = svc; this.ai = ai; }
+    public CatalogController(CatalogService svc, AiService ai, CatalogImportService imports) { this.svc = svc; this.ai = ai; this.imports = imports; }
+
+    // ---- import (Excel + optional invoice PDF): preview saves nothing; commit needs explicit confirmation
+    @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, Object> importPreview(@RequestParam("excel") org.springframework.web.multipart.MultipartFile excel,
+                                             @RequestParam(value = "pdf", required = false) org.springframework.web.multipart.MultipartFile pdf) throws IOException {
+        return imports.preview(excel.getOriginalFilename(), excel.getBytes(), pdf == null ? null : pdf.getOriginalFilename(), pdf == null ? null : pdf.getBytes());
+    }
+
+    @PostMapping("/import/validate")
+    public Map<String, Object> importValidate(@RequestBody Map<String, Object> in) { return imports.revalidate(in); }
+
+    @PostMapping("/import/commit")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, Object> importCommit(@RequestBody Map<String, Object> in, Principal p) { return imports.commit(in, p.getName()); }
 
     // ---- reference lists: brands | categories | suppliers
     @GetMapping("/{kind:brands|categories|suppliers}")

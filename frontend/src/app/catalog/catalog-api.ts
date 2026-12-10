@@ -10,10 +10,10 @@ export const STATUS_LABEL: Record<ProductStatus, string> = { draft: 'Draft', pen
 export const GENDER_LABEL: Record<Gender, string> = { men: 'Men', women: 'Women', unisex: 'Unisex', kids: 'Kids' };
 export type AttrMap = Record<string, string | number | boolean>;
 
-export interface Variant { id: string; sku: string; barcode: string | null; size: string | null; color: string | null; material: string | null; style: string | null; status: 'active' | 'inactive' }
+export interface Variant { id: string; sku: string; barcode: string | null; size: string | null; color: string | null; material: string | null; style: string | null; price: number | null; status: 'active' | 'inactive' }
 export interface ProductListItem {
   id: string; name: string; status: ProductStatus; brandName: string | null; categoryName: string | null; sellingPrice: number; currency: string;
-  productCode: string | null; imageUrl: string | null; firstSku: string | null; variantCount: number; createdAt: string;
+  productCode: string | null; imageUrl: string | null; firstSku: string | null; variantCount: number; createdAt: string; updatedAt: string;
 }
 export interface Product {
   id: string; name: string; description: string | null; status: ProductStatus; brandId: string | null; brandName: string | null;
@@ -65,6 +65,11 @@ export class CatalogApi {
   }
   get<T>(path: string, query?: Record<string, string | number | undefined>): Promise<T> { return this.send<T>('GET', path + this.qs(query)); }
   post<T>(path: string, body: unknown): Promise<T> { return this.send<T>('POST', path, body); }
+  /** multipart upload (the browser sets the boundary header) */
+  async postForm<T>(path: string, form: FormData): Promise<T> {
+    const res = await this.raw('POST', path, form);
+    return JSON.parse(await res.text(), idReviver) as T;
+  }
   put<T>(path: string, body: unknown): Promise<T> { return this.send<T>('PUT', path, body); }
   del(path: string): Promise<void> { return this.send<void>('DELETE', path); }
 

@@ -47,25 +47,63 @@ public class AiService {
                      @Value("${app.gemini-api-key:}") String geminiKey, @Value("${app.gemini-model:gemini-2.5-flash}") String geminiModel) {
         this.db = db; this.json = json;
         // Claude when its key is set, otherwise Google Gemini (has a free tier)
-        if (apiKey != null && !apiKey.isBlank()) this.extractor = claude(apiKey.trim(), model);
-        else if (geminiKey != null && !geminiKey.isBlank()) this.extractor = gemini(geminiKey.trim(), geminiModel);
+        if (apiKey != null && !apiKey.isBlank()) this.vision = claude(apiKey.trim(), model);
+        else if (geminiKey != null && !geminiKey.isBlank()) this.vision = gemini(geminiKey.trim(), geminiModel);
+        if (this.vision != null) this.extractor = productExtractor(this.vision);
     }
 
     public boolean configured() { return extractor != null; }
     public void useExtractor(Extractor e) { this.extractor = e; }   // tests
 
-    private Extractor claude(String key, String model) {
-        var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    /** One prompt + one image in, one JSON object out. Replaceable in tests. Used for product photos and for scanned invoice pages. */
+    public interface Vision { JsonNode ask(String prompt, String mime, byte[] image) throws Exception; }
+
+    private volatile Vision vision;
+    public void useVision(Vision v) { this.vision = v; this.extractor = v == null ? null : productExtractor(v); }
+    public boolean canReadInvoices() { return vision != null; }   // tests
+
+    private Extractor productExtractor(Vision v) {
         return (mime, img, brands, cats) -> {
-            ObjectNode body = json.createObjectNode().put("model", model).put("max_tokens", 1024);
-            var content = body.putArray("messages").addObject().put("role", "user").putArray("content");
-            var src = content.addObject().put("type", "image").putObject("source");
-            src.put("type", "base64").put("media_type", mime).put("data", Base64.getEncoder().encodeToString(img));
             String hint = "Existing brands: " + (brands.isEmpty() ? "(none)" : String.join(", ", brands.stream().limit(200).toList()))
                     + ".\nExisting categories: " + (cats.isEmpty() ? "(none)" : String.join(", ", cats.stream().limit(200).toList()))
                     + ".\nPrefer an existing name when it clearly matches what you see.";
-            content.addObject().put("type", "text").put("text", PROMPT + "\n\n" + hint);
-            var req = HttpRequest.newBuilder(URI.create("https://api.anthropic.com/v1/messages")).timeout(Duration.ofSeconds(60))
+            return v.ask(PROMPT + "\n\n" + hint, mime, img);
+        };
+    }
+
+    private static final String INVOICE_PROMPT = """
+        This is one page of a supplier invoice or delivery note, possibly scanned. Read the product lines.
+        Return ONLY a JSON object: {"lines":[{"code": string|null, "description": string|null, "quantity": number|null, "unitPrice": number|null}]}.
+        Rules: copy text exactly as printed. Use null when unreadable. Never invent codes, quantities or prices. Skip totals, tax, addresses and headers.""";
+
+    /** Reads product lines from one rendered invoice page. Everything returned is UNCONFIRMED text. */
+    public List<Map<String, Object>> readInvoicePage(byte[] png) {
+        var v = vision;
+        if (v == null) throw new IllegalStateException("AI is not configured");
+        try {
+            JsonNode raw = v.ask(INVOICE_PROMPT, "image/png", png);
+            var out = new ArrayList<Map<String, Object>>();
+            if (raw != null && raw.path("lines").isArray()) for (var l : raw.get("lines")) {
+                if (out.size() >= 200) break;
+                var m = new LinkedHashMap<String, Object>();
+                m.put("code", str(l, "code", 80)); m.put("description", str(l, "description", 200));
+                m.put("quantity", l.path("quantity").isNumber() ? l.get("quantity").numberValue() : null);
+                m.put("unitPrice", l.path("unitPrice").isNumber() ? l.get("unitPrice").numberValue() : null);
+                if (m.get("code") != null || m.get("description") != null) out.add(m);
+            }
+            return out;
+        } catch (Exception e) { log.error("Invoice reading failed: {}", e.toString()); throw new IllegalStateException("The AI service could not read this invoice."); }
+    }
+
+    private Vision claude(String key, String model) {
+        var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        return (prompt, mime, img) -> {
+            ObjectNode body = json.createObjectNode().put("model", model).put("max_tokens", 2048);
+            var content = body.putArray("messages").addObject().put("role", "user").putArray("content");
+            var src = content.addObject().put("type", "image").putObject("source");
+            src.put("type", "base64").put("media_type", mime).put("data", Base64.getEncoder().encodeToString(img));
+            content.addObject().put("type", "text").put("text", prompt);
+            var req = HttpRequest.newBuilder(URI.create("https://api.anthropic.com/v1/messages")).timeout(Duration.ofSeconds(90))
                     .header("content-type", "application/json").header("x-api-key", key).header("anthropic-version", "2023-06-01")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             var res = http.send(req, HttpResponse.BodyHandlers.ofString());
@@ -78,18 +116,15 @@ public class AiService {
         };
     }
 
-    private Extractor gemini(String key, String model) {
+    private Vision gemini(String key, String model) {
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
-        return (mime, img, brands, cats) -> {
+        return (prompt, mime, img) -> {
             ObjectNode body = json.createObjectNode();
             var parts = body.putArray("contents").addObject().putArray("parts");
             parts.addObject().putObject("inline_data").put("mime_type", mime).put("data", Base64.getEncoder().encodeToString(img));
-            String hint = "Existing brands: " + (brands.isEmpty() ? "(none)" : String.join(", ", brands.stream().limit(200).toList()))
-                    + ".\nExisting categories: " + (cats.isEmpty() ? "(none)" : String.join(", ", cats.stream().limit(200).toList()))
-                    + ".\nPrefer an existing name when it clearly matches what you see.";
-            parts.addObject().put("text", PROMPT + "\n\n" + hint);
+            parts.addObject().put("text", prompt);
             body.putObject("generationConfig").put("responseMimeType", "application/json");
-            var req = HttpRequest.newBuilder(URI.create("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")).timeout(Duration.ofSeconds(60))
+            var req = HttpRequest.newBuilder(URI.create("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")).timeout(Duration.ofSeconds(90))
                     .header("content-type", "application/json").header("x-goog-api-key", key)
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             var res = http.send(req, HttpResponse.BodyHandlers.ofString());
